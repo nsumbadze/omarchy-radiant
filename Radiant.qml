@@ -723,6 +723,20 @@ Item {
   }
 
   // The session locked: gone.
+  // Frosted glass: Hyprland blurs what is behind the overlay, as it did for
+  // the compositor plugin. Added at runtime, so it is gone after a config
+  // reload: add it again then, and when Effects changes.
+  function applyLayerRule() {
+    dispatch('hl.layer_rule({ match = { namespace = "^omarchy-radiant$" }, no_anim = true, animation = "none", blur = '
+      + (root.effects ? "true" : "false") + ', ignore_alpha = 0.3 })')
+  }
+  onEffectsChanged: applyLayerRule()
+  Component.onCompleted: applyLayerRule()
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) { if (event.name === "configreloaded") root.applyLayerRule() }
+  }
+
   Connections {
     target: root.shell
     ignoreUnknownSignals: true
