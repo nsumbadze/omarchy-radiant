@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.nsumbadze.radiant",
+  "name": "Radiant",
+  "version": "1.0.0",
+  "author": "nsumbadze",
+  "license": "MIT",
+  "description": "Window overview: every window on the monitor with live previews, a workspace shelf, search, drag to move, and keyboard control. Port of the hypr-radiant Hyprland plugin.",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Radiant.qml"
+  }
+}
