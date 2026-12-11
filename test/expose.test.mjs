@@ -4,59 +4,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
 const source = readFileSync(new URL("../lib/Expose.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "")
-const E = new Function(source + "\nreturn { layout, neighbour, search, parseClients, focusLua, closeLua, moveLua, workspaceLua }")()
+const E = new Function(source + "\nreturn { parseClients, parseWorkspaces, suggestions, focusLua, closeLua, moveLua, workspaceLua, monitorFocusLua, workspaceToMonitorLua }")()
 
-const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-
-test("one window is centred and not blown up", () => {
-  const r = E.layout([{ key: "a", x: 0, y: 0, w: 1000, h: 800 }], { w: 2000, h: 1200 })
-  assert.ok(r.a.scale <= 0.85)
-  assert.equal(r.a.x, Math.round((2000 - r.a.w) / 2))
-})
-
-test("many windows fit, never overlap, keep reading order", () => {
-  const wins = Array.from({ length: 7 }, (_, i) => ({ key: "w" + i, x: (i % 3) * 800, y: Math.floor(i / 3) * 700, w: 780, h: 680 }))
-  const area = { w: 2400, h: 1200 }
-  const r = E.layout(wins, area)
-  const rects = Object.values(r)
-  assert.equal(rects.length, 7)
-  for (const a of rects) {
-    assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= area.w && a.y + a.h <= area.h, JSON.stringify(a))
-    for (const b of rects) if (a !== b) assert.ok(!overlaps(a, b))
-  }
-  assert.ok(r.w0.y <= r.w6.y)
-  assert.ok(r.w0.x < r.w1.x)
-})
-
-test("side by side windows stay side by side", () => {
-  const r = E.layout([{ key: "l", x: 0, y: 0, w: 1270, h: 1400 }, { key: "r", x: 1290, y: 0, w: 1270, h: 1400 }], { w: 2560, h: 1300 })
-  assert.equal(r.l.y, r.r.y)
-  assert.ok(r.l.x < r.r.x)
-})
-
-test("empty input and zero area", () => {
-  assert.deepEqual(E.layout([], { w: 100, h: 100 }), {})
-  assert.deepEqual(E.layout([{ key: "a", x: 0, y: 0, w: 1, h: 1 }], { w: 0, h: 100 }), {})
-})
-
-test("arrow keys pick the neighbour that way", () => {
-  const rects = { a: { x: 0, y: 0, w: 100, h: 100 }, b: { x: 200, y: 0, w: 100, h: 100 }, c: { x: 0, y: 200, w: 100, h: 100 }, d: { x: 200, y: 210, w: 100, h: 100 } }
-  assert.equal(E.neighbour(rects, "a", 1, 0), "b")
-  assert.equal(E.neighbour(rects, "a", 0, 1), "c")
-  assert.equal(E.neighbour(rects, "b", 1, 0), "b")
-  assert.equal(E.neighbour(rects, "c", 1, 0), "d")
-})
-
-test("search matches every word, app names first", () => {
-  const wins = [
-    { appClass: "Alacritty", title: "nvim firefox.lua" },
-    { appClass: "firefox", title: "Docs" },
-    { appClass: "chromium", title: "Firefox release notes" }
-  ]
-  assert.deepEqual(E.search(wins, "fire").map(w => w.appClass), ["firefox", "Alacritty", "chromium"])
-  assert.deepEqual(E.search(wins, "fire notes").map(w => w.appClass), ["chromium"])
-  assert.equal(E.search(wins, "").length, 3)
-})
 
 test("clients are parsed and bounded, special workspaces and bad addresses dropped", () => {
   const json = JSON.stringify([
@@ -77,4 +26,29 @@ test("dispatch lua refuses anything but a hex address and a plain workspace", ()
   assert.throws(() => E.closeLua('0x1" }) os.exit() --'))
   assert.throws(() => E.moveLua("0x1f", "1\"})"))
   assert.throws(() => E.workspaceLua(0))
+})
+
+test("workspaces are parsed, special ones dropped", () => {
+  const ws = E.parseWorkspaces(JSON.stringify([{ id: 1, name: "1", monitor: "DP-1" }, { id: -98, name: "special:x", monitor: "DP-1" }, { id: 4, name: "web", monitor: "HDMI-A-2" }]))
+  assert.deepEqual(ws, [{ id: 1, name: "1", monitor: "DP-1" }, { id: 4, name: "web", monitor: "HDMI-A-2" }])
+})
+
+test("suggestions list apps, then windows, then workspaces", () => {
+  const label = c => c.charAt(0).toUpperCase() + c.slice(1)
+  const wins = [
+    { appClass: "foot", title: "notes", workspace: 1 },
+    { appClass: "firefox", title: "Mail", workspace: 2 },
+    { appClass: "foot", title: "", workspace: 2 }
+  ]
+  const all = E.suggestions(wins, [{ id: 1, name: "1" }, { id: 2, name: "2" }], "", label)
+  assert.deepEqual(all.map(s => s.kind), ["app", "app", "window", "window", "window", "workspace", "workspace"])
+  assert.equal(all.find(s => s.label === "Foot" && s.kind === "app").count, 2)
+  assert.deepEqual(E.suggestions(wins, [], "FOO", label).map(s => s.kind + ":" + s.label), ["app:Foot", "window:Foot", "window:notes"])
+  assert.equal(E.suggestions(wins, [{ id: 7, name: "7" }], "7", label)[0].label, "Workspace 7")
+})
+
+test("monitor lua refuses odd names", () => {
+  assert.equal(E.monitorFocusLua("DP-1"), 'hl.dsp.focus({ monitor = "DP-1" })')
+  assert.throws(() => E.monitorFocusLua('x" })'))
+  assert.throws(() => E.workspaceToMonitorLua(3, "a b"))
 })

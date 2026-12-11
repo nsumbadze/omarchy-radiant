@@ -8,408 +8,821 @@ import qs.Commons as Commons
 import qs.Ui
 import "components"
 import "lib/Expose.js" as Expose
+import "lib/Geometry.js" as Geo
+import "lib/Theme.js" as Theme
+import "lib/Prefs.js" as Prefs
 
-// Radiant: every window on the monitor at once, live, with its workspaces in
-// a shelf along the top. Ported from the hypr-radiant compositor plugin
-// (https://github.com/nsumbadze/hypr-radiant) to the Omarchy shell, so it
-// needs no build and survives Hyprland updates.
+// Radiant: hypr-radiant (https://github.com/nsumbadze/hypr-radiant) as an
+// Omarchy shell overlay. Same layouts (Stage, Wall, Carousel, Ribbon), the
+// same Stage arrangements (Spatial, Grouped, Deck, App Exposé), search,
+// preferences (Ctrl+,) and keys, drawn from the same numbers as the
+// compositor plugin's renderer.
 //
-// Open it with:  omarchy-shell shell toggle io.github.nsumbadze.radiant
+// This file holds the state and the keyboard; components/Frame.qml draws
+// one monitor.
 //
-//   click / Enter        go to the window
-//   arrows, Tab          move between windows
-//   type                 search every workspace
-//   1-9                  show that workspace; again to go there
-//   Ctrl+1-9 or drag     send the window to that workspace
-//   middle click / Del   close the window
-//   Esc                  clear the search, then close
+// Payloads (omarchy-shell shell summon io.github.nsumbadze.radiant '<json>'):
+//   {}                       open
+//   {"workspace": N}         open previewing workspace N
+//   {"app": true}            App Exposé for the focused window's app
+//   {"preferences": true}    open with the preferences panel
+//   {"shelf": "toggle"}      show / hide / toggle the workspace bar
 Item {
   id: root
 
   property var shell: null
   property var manifest: null
+  readonly property string pluginId: (manifest && manifest.id) || "io.github.nsumbadze.radiant"
+
+  // ------------------------------------------------------------- settings
+
+  readonly property string configDir: Quickshell.env("XDG_CONFIG_HOME") ? Quickshell.env("XDG_CONFIG_HOME") + "/hypr-radiant" : Quickshell.env("HOME") + "/.config/hypr-radiant"
+  property var prefs: Prefs.parsePrefs("")
+  property var config: Prefs.parseConfig("")
+  readonly property var eff: Prefs.effective(prefs, config)
+
+  readonly property string layout: eff.layout
+  readonly property string motion: eff.motion === "config" ? "config" : eff.motion
+  readonly property int d0: config.animation_duration
+  readonly property int dur: Theme.duration(motion, d0, layout)
+  readonly property var ent: Theme.entrance(motion)
+  readonly property var ch: Theme.chrome(eff.chrome, config.rounding, config.border_size, config.effects, desktopChrome)
+  readonly property bool effects: ch.effects
+  readonly property string font: config.font_family || "JetBrainsMono Nerd Font"
+  readonly property bool vim: config.vim_keys === 1
+  readonly property bool tabCycles: config.tab_cycles_windows === 1
+  readonly property string shelfMode: eff.shelf
+  readonly property bool spatialNav: eff.navigation === "spatial"
+  property var desktopChrome: null
+
+  // ---------------------------------------------------------------- palette
+
+  property var themePalette: null
+  readonly property var pal: themePalette || {
+    background: Theme.rgba(Commons.Color.background) || Theme.rgba("#212325"),
+    foreground: Theme.rgba(Commons.Color.foreground) || Theme.rgba("#d8dadd"),
+    accent: Theme.rgba(Commons.Color.accent) || Theme.rgba("#7b858e")
+  }
+  readonly property var fgPal: config.foreground_color && config.foreground_color !== "auto" ? Theme.rgba(config.foreground_color) : pal.foreground
+  readonly property var bgPal: config.background_color && config.background_color !== "auto" ? Theme.rgba(config.background_color) : pal.background
+  readonly property var accentLitPal: Theme.tint(pal.accent, fgPal, 0.24)
+  readonly property var selectedBorderPal: config.border_color !== "auto" && Theme.rgba(config.border_color) ? Theme.rgba(config.border_color) : pal.accent
+
+  function q(c) { return Qt.rgba(c.r, c.g, c.b, c.a) }
+  function surf(lift, alpha, tintAmount) {
+    var s = Theme.surface(pal.background, lift, alpha === undefined ? 1 : alpha)
+    return q(tintAmount ? Theme.tint(s, pal.accent, tintAmount) : s)
+  }
+  function accent(alpha) { return q(Theme.withAlpha(pal.accent, alpha === undefined ? 1 : alpha)) }
+  function accentLit(alpha) { return q(Theme.withAlpha(accentLitPal, alpha === undefined ? 1 : alpha)) }
+  function fg(alpha) { return q(Theme.withAlpha(fgPal, alpha === undefined ? 1 : alpha)) }
+  function bg(alpha) { return q(Theme.withAlpha(bgPal, alpha === undefined ? 1 : alpha)) }
+  function shadow(alpha) { return Qt.rgba(0, 0, 0, 0.45 * alpha) }
+  function selBorder(alpha) { return q(Theme.withAlpha(selectedBorderPal, alpha === undefined ? 1 : alpha)) }
+  function radius(own) { return Theme.radius(ch, own) }
+  function border(own) { return Theme.border(ch, own) }
+
+  // ----------------------------------------------------------------- state
 
   property bool opened: false
-  property var clients: []
-  property var monitor: null
-  // The workspace the stage shows.
-  property int viewed: -1
-  property int active: -1
-  property string selected: ""
+  property bool closing: false
+  property bool shown: false
+  property bool armed: false
+  property bool openKeyHeld: false
+
+  property var windows: []
+  property var workspaces: []
+  property var monitors: []
+  readonly property string focusedMonitor: {
+    for (var i = 0; i < monitors.length; i++) if (monitors[i].focused) return monitors[i].name
+    return monitors.length ? monitors[0].name : ""
+  }
+
+  // Selection: { monitor, kind: "workspace"|"create"|"window", ws, key }.
+  property var sel: ({ monitor: "", kind: "workspace", ws: -1, key: "" })
+  // The workspace each monitor's stage (or hero) shows.
+  property var previews: ({})
+  property var shelfOn: ({})
+  property var shelfByKeys: ({})
+  property var returnWindow: ({})
+  property string arrangement: "spatial"
+  property string appFilter: ""
+
+  property bool searching: false
   property string query: ""
-  // The workspace a dragged window would land on, or -1.
-  property int dropTarget: -1
-  // Set once the stage has its rects, so cards start where their windows are
-  // and then fly to their places.
-  property bool settled: false
+  property int searchIndex: 0
+  property var beforeSearch: null
+  readonly property var results: searching ? Expose.suggestions(windows, workspaces, query, Theme.appLabel) : []
 
-  readonly property string pluginId: (manifest && manifest.id) || "io.github.nsumbadze.radiant"
-  readonly property bool searching: query.length > 0
+  property bool prefsOpen: false
+  property int prefsFocus: 0
+  property var themes: []
 
-  // Windows on this monitor, most recently used first.
-  readonly property var mine: {
-    if (!monitor) return []
-    return clients.filter(function(c) { return c.monitor === monitor.id })
-      .sort(function(a, b) { return a.focus - b.focus })
+  // Drag: the window, where it came from, the pointer (global), the target.
+  property string dragKey: ""
+  property real dragX: 0
+  property real dragY: 0
+  property var dragSource: null
+  property var dropTarget: null
+  property var settle: null
+
+  // A window animating out after its close button.
+  property string closingKey: ""
+  property double blockActivationUntil: 0
+
+  readonly property var frames: frameMap
+  property var frameMap: ({})
+  function registerFrame(name, frame) { var m = {}; for (var k in frameMap) m[k] = frameMap[k]; m[name] = frame; frameMap = m }
+  function unregisterFrame(name, frame) {
+    if (frameMap[name] !== frame) return
+    var m = {}; for (var k in frameMap) if (k !== name) m[k] = frameMap[k]; frameMap = m
   }
-  readonly property var workspaces: {
-    var ids = mine.map(function(c) { return c.workspace })
-    if (active >= 1) ids.push(active)
-    ids = ids.filter(function(id, i) { return ids.indexOf(id) === i }).sort(function(a, b) { return a - b })
-    // One empty workspace to drop windows on.
-    var next = 1
-    var taken = clients.map(function(c) { return c.workspace })
-    while (taken.indexOf(next) !== -1 || ids.indexOf(next) !== -1) next++
-    if (next <= 10) ids.push(next)
-    return ids
-  }
-  // Shelf cards as tall as a tenth of the screen, smaller when many workspaces
-  // would not fit across.
-  readonly property real shelfCardHeight: {
-    var aspect = monitor && monitor.h > 0 ? monitor.w / monitor.h : 16 / 9
-    var room = overlay.width - Style.space(112) - Style.space(14) * Math.max(0, workspaces.length - 1)
-    return Math.round(Math.max(Style.space(48), Math.min(overlay.height * 0.1, room / Math.max(1, workspaces.length) / aspect)))
-  }
-  readonly property var stageWindows: searching ? Expose.search(clients, query) : mine.filter(function(c) { return c.workspace === viewed })
-  readonly property var rects: Expose.layout(stageWindows, { w: stage.width, h: stage.height }, {
-    gap: Style.space(28), label: Style.space(30), maxScale: 0.8
-  })
+
+  Tween { id: openT; motion: root.motion; duration: root.dur }
+  Tween { id: selT; motion: root.motion; duration: Math.round(0.92 * root.dur) }
+  Tween { id: liftT; motion: root.motion }
+  Tween { id: dropT; motion: root.motion }
+  Tween { id: closeT; motion: root.motion }
+  Tween { id: settleT; motion: root.motion }
+  readonly property var liftTweenRef: liftT
+  readonly property var dropTweenRef: dropT
+  readonly property var settleTweenRef: settleT
+  readonly property real openP: openT.value
+  readonly property real selP: selT.value
+  readonly property real liftP: liftT.value
+  readonly property real dropP: dropT.value
+  readonly property real closeP: closeT.value
+  readonly property real settleP: settleT.value
 
   // ------------------------------------------------------------ lifecycle
-
-  // payload: {"workspace": N} opens on workspace N instead of the active one.
-  property int wantedWorkspace: -1
 
   function open(payloadJson) {
     var payload = {}
     try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) { payload = {} }
-    var ws = Number(payload.workspace)
-    root.wantedWorkspace = ws >= 1 && ws <= 99 ? Math.floor(ws) : -1
-    root.query = ""
-    root.settled = false
-    root.selected = ""
-    clientsReader.running = true
+    if (root.opened && !root.closing) {
+      // Already open: only the payload's extra.
+      if (payload.preferences) root.togglePrefs()
+      if (payload.shelf) root.shelfCommand(String(payload.shelf))
+    if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
+      if (payload.app) root.openApp()
+      if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
+      return
+    }
+    closeTimer.stop()
+    root.closing = false
     root.opened = true
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    root.shown = true
+    root.armed = false
+    armTimer.restart()
+    root.searching = false
+    root.query = ""
+    root.prefsOpen = false
+    root.dragKey = ""
+    root.dropTarget = null
+    root.settle = null
+    root.closingKey = ""
+    root.shelfOn = ({})
+    root.shelfByKeys = ({})
+    root.returnWindow = ({})
+    root.arrangement = root.prefs.window_view || "spatial"
+    root.appFilter = ""
+    root.pendingPayload = payload
+    root.settledData = false
+    openT.set(0)
+    root.loadSettings()
+    reader.start()
   }
 
+  property var pendingPayload: ({})
+
+  // Fade out (the shell's hide, a toggle, the close payload).
   function close() {
+    if (!root.opened) return
     root.opened = false
-    root.settled = false
+    root.closing = true
+    root.prefsOpen = false
+    root.searching = false
+    openT.go(0, Math.round(0.67 * root.dur))
+    closeTimer.interval = Math.max(1, Math.round(0.67 * root.dur))
+    closeTimer.restart()
   }
 
-  function dismiss() {
-    root.close()
+  // Esc, activation, number jumps: gone in the same frame.
+  function closeNow() {
+    closeTimer.stop()
+    root.opened = false
+    root.closing = false
+    root.shown = false
+    openT.set(0)
+    root.release()
     if (root.shell && typeof root.shell.hide === "function") root.shell.hide(root.pluginId)
   }
 
+  // Closed: drop the windows so no previews stay around.
+  function release() {
+    root.windows = []
+    root.dragKey = ""
+    root.settle = null
+    root.closingKey = ""
+  }
+
   function toggle() {
-    if (root.opened) root.dismiss()
+    if (root.opened) root.close()
     else root.open("{}")
   }
 
-  // Both reads are done: pick the monitor and what the stage starts on.
-  function loaded(clientsJson, monitorsJson) {
-    var monitors = []
-    try { monitors = JSON.parse(monitorsJson) } catch (e) { monitors = [] }
-    var focused = null
-    for (var i = 0; i < monitors.length; i++) if (monitors[i] && monitors[i].focused) focused = monitors[i]
-    if (!focused) focused = monitors[0] || null
-    if (focused) {
-      var scale = Number(focused.scale) || 1
-      var turned = (Number(focused.transform) || 0) % 2 === 1
-      root.monitor = {
-        id: Number(focused.id), name: String(focused.name),
-        x: Number(focused.x) || 0, y: Number(focused.y) || 0,
-        w: Math.round((turned ? focused.height : focused.width) / scale),
-        h: Math.round((turned ? focused.width : focused.height) / scale)
-      }
-      root.active = focused.activeWorkspace ? Number(focused.activeWorkspace.id) : -1
+  Timer {
+    id: closeTimer
+    onTriggered: { root.closing = false; root.shown = false; root.release() }
+  }
+
+  Timer {
+    id: armTimer
+    interval: 220
+    onTriggered: root.armed = true
+  }
+
+  // All three reads are in.
+  function loaded(clientsJson, workspacesJson, monitorsJson) {
+    var mons = []
+    try { mons = JSON.parse(monitorsJson) } catch (e) { mons = [] }
+    var list = []
+    for (var i = 0; i < mons.length && i < 16; i++) {
+      var m = mons[i]
+      if (!m || m.disabled) continue
+      var scale = Number(m.scale) || 1
+      var turned = (Number(m.transform) || 0) % 2 === 1
+      list.push({
+        id: Number(m.id), name: String(m.name),
+        x: Number(m.x) || 0, y: Number(m.y) || 0,
+        w: Math.round((turned ? m.height : m.width) / scale),
+        h: Math.round((turned ? m.width : m.height) / scale),
+        active: m.activeWorkspace ? Number(m.activeWorkspace.id) : -1,
+        focused: !!m.focused
+      })
     }
-    root.clients = Expose.parseClients(clientsJson)
-    root.viewed = root.wantedWorkspace >= 1 ? root.wantedWorkspace : root.active
-    var here = root.stageWindows
-    root.selected = here.length > 1 ? here[1].key : here.length ? here[0].key : ""
-    Qt.callLater(function() { root.settled = true })
+    var first = !root.settledData
+    root.monitors = list
+    root.workspaces = Expose.parseWorkspaces(workspacesJson)
+    root.windows = Expose.parseClients(clientsJson)
+    root.settledData = true
+    if (first) root.begin()
+    else root.keepSelection()
   }
 
-  function refresh() {
-    if (!clientsReader.running) clientsReader.running = true
+  property bool settledData: false
+
+  // First data after opening: selection, previews, entrance.
+  function begin() {
+    var previews = {}
+    for (var i = 0; i < root.monitors.length; i++) previews[root.monitors[i].name] = root.monitors[i].active
+    var payload = root.pendingPayload || {}
+    var focused = root.monitorByName(root.focusedMonitor)
+    var ws = Number(payload.workspace)
+    if (focused && ws >= 1 && ws <= 99) previews[focused.name] = Math.floor(ws)
+    root.previews = previews
+    root.sel = { monitor: root.focusedMonitor, kind: "workspace", ws: focused ? previews[focused.name] : -1, key: "" }
+    if (root.layout === "stage" && root.shelfMode === "always") root.setShelf(root.focusedMonitor, true, false)
+    openT.go(1, root.dur)
+    selT.replay()
+    root.replayAll(Math.round(0.78 * root.dur))
+    if (payload.app) root.openApp()
+    if (payload.preferences) root.togglePrefs()
+    if (payload.shelf) root.shelfCommand(String(payload.shelf))
+    if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
+    Qt.callLater(function() { if (root.opened) root.focusKeys() })
   }
 
-  // ---------------------------------------------------------------- actions
+  // After a re-read: keep the selection if it still exists.
+  function keepSelection() {
+    if (root.sel.kind === "window" && !root.windowByKey(root.sel.key)) {
+      var f = root.frameFor(root.sel.monitor)
+      var list = f ? f.stageList : []
+      root.select(list.length ? { monitor: root.sel.monitor, kind: "window", ws: list[0].workspace, key: list[0].key }
+        : { monitor: root.sel.monitor, kind: "workspace", ws: root.previewOf(root.sel.monitor), key: "" })
+    }
+  }
+
+  function replayAll(ms) {
+    for (var k in root.frameMap) root.frameMap[k].replay(ms)
+  }
+
+  function focusKeys() {
+    var f = root.frameFor(root.focusedMonitor)
+    if (f) f.takeKeys()
+  }
+
+  function refresh() { reader.start() }
+
+  // --------------------------------------------------------------- lookups
+
+  function monitorByName(name) {
+    for (var i = 0; i < root.monitors.length; i++) if (root.monitors[i].name === name) return root.monitors[i]
+    return null
+  }
+  function monitorById(id) {
+    for (var i = 0; i < root.monitors.length; i++) if (root.monitors[i].id === id) return root.monitors[i]
+    return null
+  }
+  function windowByKey(key) {
+    for (var i = 0; i < root.windows.length; i++) if (root.windows[i].key === key) return root.windows[i]
+    return null
+  }
+  function frameFor(name) { return root.frameMap[name] || null }
+  function previewOf(name) {
+    var v = root.previews[name]
+    if (v !== undefined) return v
+    var m = root.monitorByName(name)
+    return m ? m.active : -1
+  }
+  function activeOf(name) {
+    var m = root.monitorByName(name)
+    return m ? m.active : -1
+  }
+
+  // ------------------------------------------------------------- selection
+
+  function select(target) {
+    var same = root.sel.monitor === target.monitor && root.sel.kind === target.kind && root.sel.ws === target.ws && root.sel.key === (target.key || "")
+    root.sel = { monitor: target.monitor, kind: target.kind, ws: target.ws, key: target.key || "" }
+    if (!same) selT.replay()
+    // Stage, Carousel and Ribbon follow the selection's workspace.
+    if (root.layout !== "workspace_wall" && target.ws > 0 && !root.appFilter) root.preview(target.monitor, target.ws)
+  }
+
+  function preview(monitorName, ws) {
+    if (root.previewOf(monitorName) === ws) return
+    var f = root.frameFor(monitorName)
+    if (f) f.beginPush()
+    var p = {}
+    for (var k in root.previews) p[k] = root.previews[k]
+    p[monitorName] = ws
+    root.previews = p
+  }
+
+  function isSelectedWs(monitorName, ws) {
+    return root.sel.monitor === monitorName && root.sel.ws === ws
+  }
+
+  // ------------------------------------------------------------------ shelf
+
+  function shelfShown(name) { return !!root.shelfOn[name] }
+
+  // automation: pointer, scroll, keys, gestures. Always only shows, Hidden
+  // only hides; the explicit command does either.
+  function setShelf(name, visible, automation) {
+    if (root.layout !== "stage") return
+    if (automation) {
+      if (root.shelfMode === "always" && !visible) return
+      if (root.shelfMode === "hidden" && visible) return
+    }
+    if (!!root.shelfOn[name] === visible) return
+    var m = {}
+    for (var k in root.shelfOn) m[k] = root.shelfOn[k]
+    m[name] = visible
+    root.shelfOn = m
+  }
+
+  function setShelfByKeys(name, v) {
+    var m = {}
+    for (var k in root.shelfByKeys) m[k] = root.shelfByKeys[k]
+    m[name] = v
+    root.shelfByKeys = m
+  }
+
+  function shelfCommand(arg) {
+    var name = root.sel.monitor || root.focusedMonitor
+    if (arg === "show" || arg === "open") root.setShelf(name, true, false)
+    else if (arg === "hide" || arg === "close") root.setShelf(name, false, false)
+    else root.setShelf(name, !root.shelfShown(name), false)
+  }
+
+  // --------------------------------------------------------------- actions
 
   function dispatch(lua) {
     try { Hyprland.dispatch(lua) } catch (e) { console.warn("radiant:", e) }
   }
 
-  function windowByKey(key) {
-    for (var i = 0; i < root.clients.length; i++) if (root.clients[i].key === key) return root.clients[i]
-    return null
+  function focusWorkspace(monitorName, ws) {
+    if (!(ws >= 1 && ws <= 99)) return
+    if (monitorName && monitorName !== root.focusedMonitor) {
+      try { root.dispatch(Expose.monitorFocusLua(monitorName)) } catch (e) {}
+    }
+    root.dispatch(Expose.workspaceLua(ws))
   }
 
-  function go(key) {
-    var w = root.windowByKey(key)
-    if (!w) return
-    root.dispatch(Expose.focusLua(w.address))
-    root.dismiss()
+  function activate(target) {
+    if (!target || Date.now() < root.blockActivationUntil) return
+    if (target.kind === "window") {
+      var w = root.windowByKey(target.key)
+      if (!w) return
+      root.closeNow()
+      root.dispatch(Expose.focusLua(w.address))
+    } else if (target.kind === "workspace" || target.kind === "create") {
+      root.closeNow()
+      root.focusWorkspace(target.monitor, target.ws)
+    }
   }
 
+  function jump(n) {
+    root.closeNow()
+    root.focusWorkspace(root.focusedMonitor, n)
+  }
+
+  // Close button: the card shrinks away, then a polite close.
   function closeWindow(key) {
     var w = root.windowByKey(key)
-    if (!w) return
-    root.dispatch(Expose.closeLua(w.address))
-    later.restart()
+    if (!w || root.closingKey) return
+    var c = root.d0 === 0 ? 0 : Math.max(110, Math.min(220, Math.round(root.d0 * 0.82)))
+    root.closingKey = key
+    closeT.set(1)
+    closeT.go(0, c)
+    root.blockActivationUntil = Date.now() + c + 140
+    closeSend.address = w.address
+    closeSend.interval = Math.max(1, c)
+    closeSend.restart()
   }
 
-  function sendTo(key, workspace) {
+  Timer {
+    id: closeSend
+    property string address: ""
+    onTriggered: {
+      try { root.dispatch(Expose.closeLua(address)) } catch (e) {}
+      closeCheck.restart()
+    }
+  }
+
+  // Still there (a save prompt, say): bring the card back.
+  Timer {
+    id: closeCheck
+    interval: 140
+    onTriggered: {
+      root.refresh()
+      if (root.closingKey && root.windowByKey(root.closingKey)) {
+        closeT.go(1, Math.max(80, Math.round(0.55 * root.d0)))
+        restoreClose.restart()
+      }
+    }
+  }
+  Timer { id: restoreClose; interval: 400; onTriggered: root.closingKey = "" }
+
+  function sendWindow(key, target) {
     var w = root.windowByKey(key)
-    if (!w || w.workspace === workspace) return
-    root.dispatch(Expose.moveLua(w.address, workspace))
+    if (!w || !target) return
+    try {
+      root.dispatch(Expose.moveLua(w.address, target.ws))
+      if (target.kind === "create") {
+        var m = root.monitorById(w.monitor)
+        if (m && m.name !== target.monitor) root.dispatch(Expose.workspaceToMonitorLua(target.ws, target.monitor))
+      }
+    } catch (e) {}
+    root.blockActivationUntil = Date.now() + 320
     later.restart()
   }
 
-  function show(workspace) {
-    if (root.searching) root.query = ""
-    if (root.viewed === workspace) {
-      root.dispatch(Expose.workspaceLua(workspace))
-      root.dismiss()
+  // App Exposé: every window of one app on the monitor, all workspaces.
+  function openApp() {
+    var w = root.sel.kind === "window" ? root.windowByKey(root.sel.key) : null
+    if (!w) {
+      for (var i = 0; i < root.windows.length; i++) if (root.windows[i].focus === 0) w = root.windows[i]
+    }
+    if (!w || root.layout !== "stage") return
+    root.prefsOpen = false
+    root.appFilter = w.appClass
+    root.arrangement = "uniform"
+    var f = root.frameFor(root.sel.monitor || root.focusedMonitor)
+    if (f) {
+      f.replay(root.dur)
+      var list = f.stageList
+      if (list.length) root.select({ monitor: f.monitorName, kind: "window", ws: list[0].workspace, key: list[0].key })
+    }
+  }
+
+  // Tab: Spatial -> Grouped -> Deck -> Spatial; App Exposé -> Spatial.
+  function cycleArrangement() {
+    if (root.layout !== "stage") return
+    if (root.appFilter) { root.appFilter = ""; root.arrangement = "spatial" }
+    else root.arrangement = root.arrangement === "spatial" ? "grouped" : root.arrangement === "grouped" ? "deck" : "spatial"
+    root.replayAll(root.dur)
+    selT.replay()
+    root.keepSelection()
+  }
+
+  // --------------------------------------------------------------- moving
+
+  function cycleWindow(step) {
+    var f = root.frameFor(root.sel.monitor)
+    if (!f) return
+    var list = f.listOrder
+    if (!list.length) return
+    var at = -1
+    for (var i = 0; i < list.length; i++) if (list[i].key === root.sel.key) at = i
+    var next = at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length
+    if (root.shelfByKeys[f.monitorName]) { root.setShelf(f.monitorName, false, true); root.setShelfByKeys(f.monitorName, false) }
+    root.select({ monitor: f.monitorName, kind: "window", ws: list[next].workspace, key: list[next].key })
+  }
+
+  function move(dx, dy) {
+    var f = root.frameFor(root.sel.monitor) || root.frameFor(root.focusedMonitor)
+    if (!f) return
+    var before = root.sel
+    var next = f.moveFrom(before, dx, dy, root.spatialNav, root.config.shelf_navigation === "all")
+    if (!next) return
+    if (next.kind === "window" && before.kind !== "window" && next.key === "" ) return
+    root.select(next)
+    if (root.layout === "stage" && root.shelfMode === "auto" && (root.spatialNav || root.config.shelf_navigation === "all")) {
+      var onShelf = next.kind !== "window"
+      if (onShelf && (before.kind === "window" || root.config.shelf_navigation === "all") && !root.shelfShown(f.monitorName)) {
+        root.setShelf(f.monitorName, true, true)
+        root.setShelfByKeys(f.monitorName, true)
+      } else if (before.kind !== "window" && next.kind === "window" && root.shelfByKeys[f.monitorName]) {
+        root.setShelf(f.monitorName, false, true)
+        root.setShelfByKeys(f.monitorName, false)
+      }
+    }
+  }
+
+  // ------------------------------------------------------------- search
+
+  function startSearch(text) {
+    if (root.prefsOpen) return
+    root.beforeSearch = root.sel
+    root.searching = true
+    root.query = (text || "").slice(0, 64)
+    root.searchIndex = 0
+  }
+
+  function endSearch() {
+    root.searching = false
+    root.query = ""
+    if (root.beforeSearch) root.sel = root.beforeSearch
+  }
+
+  function activateResult(r) {
+    if (!r) return
+    if (r.kind === "workspace") { root.closeNow(); root.focusWorkspace(root.focusedMonitor, r.workspace) }
+    else if (r.window) { root.closeNow(); root.dispatch(Expose.focusLua(r.window.address)) }
+  }
+
+  // ---------------------------------------------------------- preferences
+
+  readonly property var prefRows: Prefs.visibleRows(layout)
+
+  function togglePrefs() {
+    if (root.searching) return
+    root.prefsOpen = !root.prefsOpen
+    if (root.prefsOpen) {
+      root.prefsFocus = 0
+      themeList.start()
+      root.loadTheme()
+      var name = root.sel.monitor || root.focusedMonitor
+      root.setShelf(name, false, false)
+      var f = root.frameFor(name)
+      if (f) f.showDock(true)
+    } else if (root.layout === "stage" && root.shelfMode === "always") {
+      root.setShelf(root.sel.monitor || root.focusedMonitor, true, false)
+    }
+  }
+
+  function prefValues(row) {
+    if (row.theme) return ["auto"].concat(root.themes.map(function(t) { return t.slug }))
+    return row.values
+  }
+
+  function setPref(key, value) {
+    if (root.prefs[key] === value) return
+    var p = {}
+    for (var k in root.prefs) p[k] = root.prefs[k]
+    p[key] = value
+    root.prefs = p
+    prefsFile.setText(Prefs.serializePrefs(p))
+    if (key === "workspace_view" || key === "window_view" || key === "motion") {
+      root.arrangement = p.window_view || "spatial"
+      root.appFilter = ""
+      Qt.callLater(function() { root.replayAll(root.dur); root.keepSelection() })
+    }
+    if (key === "native_theme") root.loadTheme()
+    if (key === "shelf" && root.layout === "stage") {
+      var name = root.sel.monitor || root.focusedMonitor
+      if (root.shelfMode === "always") root.setShelf(name, true, false)
+      if (root.shelfMode === "hidden") root.setShelf(name, false, false)
+    }
+  }
+
+  function stepPref(rowIndex, delta) {
+    var row = root.prefRows[rowIndex]
+    if (!row) return
+    if (row.theme) {
+      var values = root.prefValues(row)
+      var at = Math.max(0, values.indexOf(root.prefs.native_theme))
+      root.setPref("native_theme", values[(at + delta + values.length) % values.length])
       return
     }
-    root.viewed = workspace
-    var here = root.stageWindows
-    root.selected = here.length ? here[0].key : ""
+    var effective = row.key === "workspace_view" ? root.layout : ""
+    root.setPref(row.key, Prefs.step(row, root.prefs[row.key], delta, effective))
   }
 
-  // The shelf card under a point in overlay coordinates, by workspace id.
-  function workspaceAt(x, y) {
-    var hit = shelf.childAt(x - shelf.x, y - shelf.y)
-    return hit && hit.workspace !== undefined ? hit.workspace : -1
-  }
-
-  function isTypedText(text) {
-    return !!text && text.length === 1 && text.charCodeAt(0) > 32 && text.charCodeAt(0) !== 127
-  }
+  // ------------------------------------------------------------- keyboard
 
   function handleKey(event) {
+    event.accepted = true
+    if (!root.armed || !root.opened) return
     var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
-    var digit = event.key >= Qt.Key_1 && event.key <= Qt.Key_9 ? event.key - Qt.Key_0 : -1
-    if (event.key === Qt.Key_Escape) {
-      if (root.searching) root.query = ""
-      else root.dismiss()
-    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-      if (root.selected) root.go(root.selected)
-    } else if (digit > 0 && ctrl) {
-      if (root.selected) root.sendTo(root.selected, digit)
-    } else if (digit > 0 && !root.searching) {
-      root.show(digit)
-    } else if (event.key === Qt.Key_Delete || (ctrl && event.key === Qt.Key_W)) {
-      if (root.selected) root.closeWindow(root.selected)
-    } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-      var list = root.stageWindows
-      if (!list.length) return
-      var at = list.map(function(w) { return w.key }).indexOf(root.selected)
-      var step = event.key === Qt.Key_Backtab ? -1 : 1
-      root.selected = list[(at + step + list.length) % list.length].key
-    } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-      var dx = event.key === Qt.Key_Left ? -1 : event.key === Qt.Key_Right ? 1 : 0
-      var dy = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
-      if (Commons.I18n.rightToLeft) dx = -dx
-      root.selected = Expose.neighbour(root.rects, root.selected, dx, dy)
-    } else if (event.key === Qt.Key_Backspace) {
-      root.query = root.query.slice(0, -1)
-    } else if (!ctrl && root.isTypedText(event.text) || (root.searching && event.text === " ")) {
-      root.query = (root.query + event.text).slice(0, 64)
-      var found = root.stageWindows
-      root.selected = found.length ? found[0].key : ""
-    } else {
+    var shift = (event.modifiers & Qt.ShiftModifier) !== 0
+    var key = Util.readingKey ? Util.readingKey(event) : event.key
+    var text = event.text || ""
+
+    if (ctrl && (event.key === Qt.Key_Comma)) { root.togglePrefs(); return }
+
+    if (root.prefsOpen) {
+      var count = root.prefRows.length + 1
+      if (event.key === Qt.Key_Escape) root.togglePrefs()
+      else if (event.key === Qt.Key_Up || (root.vim && event.key === Qt.Key_K)) root.prefsFocus = (root.prefsFocus - 1 + count) % count
+      else if (event.key === Qt.Key_Down || (root.vim && event.key === Qt.Key_J)) root.prefsFocus = (root.prefsFocus + 1) % count
+      else if (key === Qt.Key_Left || (root.vim && event.key === Qt.Key_H)) root.stepPref(root.prefsFocus, -1)
+      else if (key === Qt.Key_Right || (root.vim && event.key === Qt.Key_L)) root.stepPref(root.prefsFocus, 1)
+      else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (root.prefsFocus === root.prefRows.length) root.openApp()
+        else root.togglePrefs()
+      }
       return
     }
-    event.accepted = true
+
+    if (root.searching) {
+      var n = root.results.length
+      if (event.key === Qt.Key_Escape) root.endSearch()
+      else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) root.activateResult(root.results[root.searchIndex])
+      else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left) { if (n) root.searchIndex = (root.searchIndex - 1 + n) % n }
+      else if (event.key === Qt.Key_Down || event.key === Qt.Key_Right) { if (n) root.searchIndex = (root.searchIndex + 1) % n }
+      else if (event.key === Qt.Key_Backspace) { root.query = root.query.slice(0, -1); root.searchIndex = 0 }
+      else if (!ctrl && text.length === 1 && text.charCodeAt(0) >= 32 && text.charCodeAt(0) < 127) {
+        root.query = (root.query + text).slice(0, 64)
+        root.searchIndex = 0
+      }
+      return
+    }
+
+    if (event.key === Qt.Key_Escape) { root.closeNow(); return }
+    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      if (!root.openKeyHeld) root.activate(root.sel)
+      return
+    }
+    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+      if (root.tabCycles && !ctrl) root.cycleWindow(event.key === Qt.Key_Backtab || shift ? -1 : 1)
+      else if (!root.tabCycles || ctrl) root.cycleArrangement()
+      return
+    }
+    var vimKey = root.vim && !ctrl
+    if (key === Qt.Key_Left || (vimKey && event.key === Qt.Key_H)) { root.move(-1, 0); return }
+    if (key === Qt.Key_Right || (vimKey && event.key === Qt.Key_L)) { root.move(1, 0); return }
+    if (event.key === Qt.Key_Up || (vimKey && event.key === Qt.Key_K)) { root.move(0, -1); return }
+    if (event.key === Qt.Key_Down || (vimKey && event.key === Qt.Key_J)) { root.move(0, 1); return }
+    if (!ctrl && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) { root.jump(event.key - Qt.Key_0); return }
+    if (!ctrl && text === "/") { root.startSearch(""); return }
+    if (!ctrl && !root.vim && text.length === 1 && text.charCodeAt(0) > 32 && text.charCodeAt(0) < 127 && event.key !== Qt.Key_0) {
+      root.startSearch(text)
+    }
   }
 
   // ------------------------------------------------------------------ data
 
-  property string clientsJson: ""
-
-  Process {
-    id: clientsReader
-    command: ["hyprctl", "clients", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        root.clientsJson = text
-        monitorsReader.running = true
-      }
+  QtObject {
+    id: reader
+    property string clients: ""
+    property string spaces: ""
+    function start() {
+      if (!clientsProc.running) clientsProc.running = true
     }
   }
 
   Process {
-    id: monitorsReader
+    id: clientsProc
+    command: ["hyprctl", "clients", "-j"]
+    stdout: StdioCollector { onStreamFinished: { reader.clients = text; workspacesProc.running = true } }
+  }
+  Process {
+    id: workspacesProc
+    command: ["hyprctl", "workspaces", "-j"]
+    stdout: StdioCollector { onStreamFinished: { reader.spaces = text; monitorsProc.running = true } }
+  }
+  Process {
+    id: monitorsProc
     command: ["hyprctl", "monitors", "-j"]
-    stdout: StdioCollector { onStreamFinished: root.loaded(root.clientsJson, text) }
+    stdout: StdioCollector { onStreamFinished: root.loaded(reader.clients, reader.spaces, text) }
   }
 
-  // Read again once Hyprland has moved or closed a window.
-  Timer {
-    id: later
-    interval: 160
-    onTriggered: root.refresh()
-  }
+  Timer { id: later; interval: 160; onTriggered: root.refresh() }
 
   Connections {
     target: Hyprland
-    enabled: root.opened
+    enabled: root.shown
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
-      if (name === "closewindow" || name === "openwindow") later.restart()
+      if (name === "closewindow" || name === "openwindow" || name === "movewindowv2" || name === "createworkspacev2" || name === "destroyworkspacev2") later.restart()
     }
   }
 
-  // ---------------------------------------------------------------- window
+  // The session locked: gone.
+  Connections {
+    target: root.shell
+    ignoreUnknownSignals: true
+    function onSessionLockedChanged() { if (root.shell.sessionLocked && root.shown) root.closeNow() }
+  }
 
-  OverlayWindow {
-    id: overlay
-    shown: root.opened
-    WlrLayershell.namespace: "omarchy-radiant"
+  // ------------------------------------------------------------ settings io
 
-    Rectangle {
-      anchors.fill: parent
-      color: Commons.Util.alpha(Commons.Color.background, 0.86)
-    }
+  function loadSettings() {
+    mkdir.running = true
+    prefsFile.reload()
+    configFile.reload()
+    desktopProc.running = true
+    root.loadTheme()
+  }
 
-    MouseArea {
-      anchors.fill: parent
-      acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onClicked: root.dismiss()
-    }
+  Process { id: mkdir; command: ["mkdir", "-p", root.configDir] }
 
-    Item {
-      id: keyCatcher
-      focus: true
-      Keys.onPressed: function(event) { root.handleKey(event) }
-    }
+  FileView {
+    id: prefsFile
+    path: root.configDir + "/preferences.conf"
+    atomicWrites: true
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.prefs = Prefs.parsePrefs(text())
+    onFileChanged: reload()
+  }
 
-    // ------------------------------------------------------------- shelf
-    Row {
-      id: shelf
-      anchors { top: parent.top; topMargin: Style.space(28); horizontalCenter: parent.horizontalCenter }
-      spacing: Style.space(14)
-      opacity: root.searching ? 0.35 : 1
-      Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+  FileView {
+    id: configFile
+    path: root.configDir + "/shell.conf"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.config = Prefs.parseConfig(text())
+    onLoadFailed: root.config = Prefs.parseConfig("")
+    onFileChanged: reload()
+  }
 
-      Repeater {
-        model: root.workspaces
-        delegate: WorkspaceCard {
-          required property int modelData
-          workspace: modelData
-          monitor: root.monitor
-          windows: root.mine.filter(function(c) { return c.workspace === modelData })
-          viewed: modelData === root.viewed && !root.searching
-          current: modelData === root.active
-          dropping: modelData === root.dropTarget
-          cardHeight: root.shelfCardHeight
-          onPicked: root.show(modelData)
-        }
+  // Hyprland's own rounding and border size, for "Match desktop".
+  Process {
+    id: desktopProc
+    command: ["sh", "-c", "hyprctl getoption decoration:rounding -j; echo; hyprctl getoption general:border_size -j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = String(text).split(/\n(?=\{)/)
+        try {
+          var r = JSON.parse(parts[0]), b = JSON.parse(parts[1])
+          root.desktopChrome = { rounding: Number(r.int), border: Number(b.int) }
+        } catch (e) { root.desktopChrome = null }
       }
     }
+  }
 
-    // ------------------------------------------------------------- stage
-    Item {
-      id: stage
-      anchors {
-        top: shelf.bottom; topMargin: Style.space(36)
-        left: parent.left; leftMargin: Style.space(56)
-        right: parent.right; rightMargin: Style.space(56)
-        bottom: footer.top; bottomMargin: Style.space(16)
-      }
+  // The THEME row: a named Omarchy theme's colours, else the desktop's.
+  function loadTheme() {
+    var slug = root.prefs.native_theme
+    if (!slug || slug === "auto" || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(slug)) { root.themePalette = null; return }
+    themeProc.command = ["sh", "-c", "cat \"$HOME/.config/omarchy/themes/$1/colors.toml\" 2>/dev/null || cat \"${OMARCHY_PATH:-/usr/share/omarchy}/themes/$1/colors.toml\"", "radiant", slug]
+    themeProc.running = true
+  }
 
-      Repeater {
-        id: stageRepeater
-        property string draggingKey: ""
-        model: root.stageWindows
+  Process {
+    id: themeProc
+    stdout: StdioCollector { onStreamFinished: root.themePalette = Theme.parseColorsToml(text) }
+  }
 
-        delegate: WindowCard {
-          required property var modelData
-          window: modelData
-          // Where the window really is, in stage coordinates.
-          readonly property var origin: root.monitor ? {
-            x: modelData.x - root.monitor.x - stage.x,
-            y: modelData.y - root.monitor.y - stage.y,
-            w: modelData.w, h: modelData.h
-          } : { x: 0, y: 0, w: modelData.w, h: modelData.h }
-          readonly property var slot: root.rects[modelData.key] || origin
-          readonly property bool fromOrigin: !root.settled && !root.searching && modelData.workspace === root.active
-
-          targetX: fromOrigin ? origin.x : slot.x
-          targetY: fromOrigin ? origin.y : slot.y
-          targetW: fromOrigin ? origin.w : slot.w
-          targetH: fromOrigin ? origin.h : slot.h
-          selected: modelData.key === root.selected
-          showWorkspace: root.searching
-          live: root.opened
-
-          onHoveredChanged: if (hovered) root.selected = modelData.key
-          onActivated: root.go(modelData.key)
-          onCloseRequested: root.closeWindow(modelData.key)
-          onDragStarted: stageRepeater.draggingKey = modelData.key
-          onDragMoved: function(sceneX, sceneY) { root.dropTarget = root.workspaceAt(sceneX, sceneY) }
-          onDragEnded: function(sceneX, sceneY) {
-            stageRepeater.draggingKey = ""
-            root.dropTarget = -1
-            var ws = root.workspaceAt(sceneX, sceneY)
-            if (ws >= 1) root.sendTo(modelData.key, ws)
-          }
-        }
-      }
-
-      Text {
-        anchors.centerIn: parent
-        visible: root.stageWindows.length === 0
-        textFormat: Text.PlainText
-        text: root.searching ? strings.t("empty.search") : strings.t("empty.workspace")
-        color: Commons.Util.alpha(Commons.Color.foreground, 0.5)
-        font.family: Style.font.family
-        font.pixelSize: Style.font.title
+  Process {
+    id: themeList
+    function start() { running = true }
+    command: ["sh", "-c", "ls -1 \"${OMARCHY_PATH:-/usr/share/omarchy}/themes\" \"$HOME/.config/omarchy/themes\" 2>/dev/null | grep -v '^\\.' | grep -v ':$' | grep -v '^$' | sort -u"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var slugs = String(text).split("\n").filter(function(s) { return /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(s) })
+        root.themes = slugs.slice(0, 200).map(function(s) { return { slug: s, name: Theme.themeName(s) } })
+          .sort(function(a, b) { return a.name < b.name ? -1 : 1 })
       }
     }
+  }
 
-    // ------------------------------------------------------------ footer
-    Item {
-      id: footer
-      anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: Style.space(24) }
-      height: Style.space(34)
+  // --------------------------------------------------------------- windows
 
-      Rectangle {
-        anchors.centerIn: parent
-        visible: root.searching
-        height: parent.height
-        width: Math.max(Style.space(260), queryText.implicitWidth + Style.space(40))
-        radius: Style.cornerRadius
-        color: Commons.Util.alpha(Commons.Color.foreground, 0.06)
-        border.width: 1
-        border.color: Commons.Color.accent
-        Text {
-          id: queryText
-          anchors.centerIn: parent
-          textFormat: Text.PlainText
-          text: "\u{F0349}  " + root.query
-          color: Commons.Color.foreground
-          font.family: Style.font.family
-          font.pixelSize: Style.font.title
-        }
-      }
+  Variants {
+    model: Quickshell.screens
+    delegate: OverlayWindow {
+      id: overlay
+      required property var modelData
+      screen: modelData
+      shown: root.shown && root.monitorByName(modelData.name) !== null
+      shownKeyboardFocus: !root.closing && modelData.name === root.focusedMonitor ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+      WlrLayershell.namespace: "omarchy-radiant"
 
-      Text {
-        anchors.centerIn: parent
-        visible: !root.searching
-        textFormat: Text.PlainText
-        text: strings.t("hint")
-        color: Commons.Util.alpha(Commons.Color.foreground, 0.45)
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
+      Frame {
+        anchors.fill: parent
+        radiant: root
+        monitorName: overlay.modelData.name
       }
     }
   }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function t(key) { return strings.t(key) }
+  function tn(key, n) { return strings.tn(key, n) }
 }

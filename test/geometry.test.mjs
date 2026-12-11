@@ -1,0 +1,125 @@
+// lib/Geometry.js, lib/Theme.js and lib/Prefs.js under node: node --test test/
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+
+const load = (file, names) => new Function(
+  readFileSync(new URL("../lib/" + file, import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") +
+  "\nreturn {" + names.join(",") + "}")()
+const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing"])
+const T = load("Theme.js", ["rgba", "surface", "curve", "duration", "appGlyph", "appLabel", "parseColorsToml", "chrome", "themeName"])
+const P = load("Prefs.js", ["parsePrefs", "serializePrefs", "parseConfig", "effective", "visibleRows", "step", "ROWS"])
+
+const overlaps = (a, b) => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01
+const near = (a, b, e = 0.1) => Math.abs(a - b) < e
+
+test("shelf slots fill gaps, skip other monitors' and add a create slot", () => {
+  const ws = [{ id: 1, monitor: "DP-1" }, { id: 2, monitor: "HDMI-A-2" }, { id: 4, monitor: "DP-1" }, { id: 7, monitor: "HDMI-A-2" }]
+  assert.deepEqual(G.shelfIds("DP-1", ws, 1), { ids: [1, 3, 4, 8], create: 8 })
+  assert.deepEqual(G.sequenceIds("DP-1", ws, 1), { ids: [1, 4, 8], create: 8 })
+  assert.equal(G.wallIds("DP-1", ws, 1).ids.length, 6)
+})
+
+test("stage frame matches hypr-radiant at 1920x1080", () => {
+  const f = G.stageFrame(1920, 1080, 3, 0)
+  assert.ok(near(f.cardH, 156.6) && near(f.cardW, 278.4))
+  assert.ok(near(f.stage.x, 63.36) && near(f.stage.y, 249.72) && near(f.stage.w, 1793.28) && near(f.stage.h, 760.08))
+  assert.ok(f.collapsed.h > f.stage.h)
+  assert.equal(f.overflowLeft || f.overflowRight, false)
+  const many = G.stageFrame(1920, 1080, 12, 11)
+  assert.ok(many.overflowLeft && !many.overflowRight)
+})
+
+const wins = Array.from({ length: 5 }, (_, i) => ({ key: "k" + i, stableId: String(18000000 + i), appClass: i % 2 ? "foot" : "firefox", workspace: 1, x: i * 300, y: (i % 2) * 400, w: 1200, h: 800 }))
+const stage = { x: 60, y: 250, w: 1800, h: 760 }
+
+for (const mode of ["spatial", "grouped", "deck", "uniform"]) {
+  test(mode + " keeps windows apart, inside the stage, at their aspect, stable", () => {
+    const a = G.arrange(mode, wins, stage, 1920, 1080)
+    assert.deepEqual(a, G.arrange(mode, wins.slice().reverse(), stage, 1920, 1080))
+    const rects = Object.values(a)
+    assert.equal(rects.length, 5)
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i]
+      assert.ok(r.x >= stage.x - 0.5 && r.y >= stage.y - 0.5 && r.x + r.w <= stage.x + stage.w + 0.5 && r.y + r.h <= stage.y + stage.h + 0.5, mode + JSON.stringify(r))
+      assert.ok(near(r.w / r.h, 1.5, 0.02))
+      for (let j = i + 1; j < rects.length; j++) assert.ok(!overlaps(r, rects[j]), mode)
+    }
+  })
+}
+
+test("remap letterboxes and the pill stays inside", () => {
+  const r = G.remap({ x: 100, y: 100, w: 100, h: 100 }, { x: 0, y: 0, w: 1000, h: 500 }, { x: 0, y: 0, w: 500, h: 500 })
+  assert.deepEqual(r, { x: 50, y: 175, w: 50, h: 50 })
+  const p = G.titlePill({ x: 0, y: 0, w: 100, h: 100 }, { x: 10, y: 0, w: 800, h: 110 }, 10)
+  assert.ok(p.x >= 10 && p.y + p.h <= 110 && near(p.w, 166))
+  assert.equal(G.closeSpot({ x: 0, y: 0, w: 90, h: 200 }), null)
+})
+
+test("wall, carousel and ribbon match the worked examples", () => {
+  const w = G.wall(1920, 1080, [1, 2, 3, 4, 5, 6], 1)
+  assert.ok(near(w.cards[1].w, 549.33, 0.5) && near(w.cards[1].h, 309, 0.5))
+  const inside = G.wallWindows(w.cards[1], wins.slice(0, 3), 10, 22)
+  assert.equal(Object.keys(inside).length, 3)
+  const c = G.carousel(1920, 1080, [1, 2, 3, 4], 2)
+  assert.ok(near(c.cards[2].w, 1113.6) && near(c.cards[2].x, 403.2) && near(c.cards[1].w, 288, 0.5))
+  const r = G.ribbon(1920, 1080, [1, 2, 3], 2)
+  assert.ok(near(r.cards[2].w, 768) && near(r.cards[2].x, 576) && near(r.cards[1].w, 108) && near(r.cards[3].x, 576 + 768 + 8))
+})
+
+test("panels at 1080p", () => {
+  const s = G.searchPanel(1920, 1080, 10)
+  assert.equal(s.panel.w, 680)
+  assert.equal(s.capacity, 4)
+  const p = G.prefsPanel(1920, 1080, 7)
+  assert.equal(p.panel.h, 542)
+  assert.equal(p.rows.length, 7)
+})
+
+test("navigation picks the nearest and wraps", () => {
+  const rects = { 1: { x: 0, y: 0, w: 10, h: 10 }, 2: { x: 20, y: 0, w: 10, h: 10 }, 3: { x: 40, y: 0, w: 10, h: 10 } }
+  assert.equal(G.nearest(rects, "1", 1, 0, true), "2")
+  assert.equal(G.nearest(rects, "3", 1, 0, true), "1")
+  assert.equal(G.nearest(rects, "3", 1, 0, false), null)
+  assert.equal(G.spatialMove({ a: { x: 0, y: 0, w: 10, h: 10 }, b: { x: 30, y: 0, w: 10, h: 10 }, c: { x: 12, y: 30, w: 10, h: 10 } }, "a", 1, 0), "b")
+})
+
+test("drag card lifts to a readable size and lands within 46%", () => {
+  const d = G.dragCard({ x: 0, y: 0, w: 1200, h: 800 }, 500, 500, 1)
+  assert.equal(d.w, 320)
+  const l = G.landing(d, { x: 0, y: 0, w: 200, h: 100 })
+  assert.ok(l.w <= 92.01 && l.h <= 46.01)
+})
+
+test("theme colours, curves and glyphs", () => {
+  const bg = T.rgba("#111c18")
+  const s = T.surface(bg, 0.5, 0.7)
+  assert.ok(s.r > bg.r && s.a === 0.7)
+  assert.ok(T.surface(T.rgba("#ffffff"), 0.5).r < 1)
+  assert.equal(T.curve("config", 0.5, true), 0.5)
+  assert.equal(T.curve("glitch", 1, true), 1)
+  assert.equal(T.duration("silk", 180), 369)
+  assert.equal(T.duration("config", 400, "ribbon"), 160)
+  assert.equal(T.appGlyph("Alacritty"), "")
+  assert.equal(T.appLabel("org.gnome.Nautilus"), "Nautilus")
+  assert.equal(T.themeName("tokyo-night"), "Tokyo Night")
+  assert.deepEqual(Object.keys(T.parseColorsToml('accent = "#509475"\nbackground="#111c18"\nforeground = "#C1C497"\ncolor0 = "#000000"')).sort(), ["accent", "background", "foreground"])
+  assert.equal(T.chrome("flat", -1, -1, "auto").rounding, 0)
+  assert.equal(T.chrome("radiant", 8, -1, "off").effects, false)
+})
+
+test("preferences round-trip and fall back", () => {
+  const p = P.parsePrefs("workspace_view = carousel\nmotion = tron\nshelf = bogus\nnative_theme = ../etc")
+  assert.equal(p.workspace_view, "carousel")
+  assert.equal(p.motion, "lightcycle")
+  assert.equal(p.shelf, "config")
+  assert.equal(p.native_theme, "auto")
+  assert.deepEqual(P.parsePrefs(P.serializePrefs(p)), p)
+  const c = P.parseConfig("opacity = 5\nlayout = ribbon\nvim_keys = 1\nfont_family = $(rm -rf)")
+  assert.equal(c.opacity, 1)
+  assert.equal(c.font_family, "JetBrainsMono Nerd Font")
+  const e = P.effective(P.parsePrefs(""), c)
+  assert.equal(e.layout, "ribbon")
+  assert.equal(P.visibleRows("ribbon").length, 5)
+  assert.equal(P.step(P.ROWS[0], "config", 1, "ribbon"), "stage")
+})
