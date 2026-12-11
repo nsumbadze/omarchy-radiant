@@ -190,6 +190,8 @@ Item {
     root.settledData = false
     openT.set(0)
     root.loadSettings()
+    if (root.cached && !later.running && !readProc.running)
+      root.loaded(root.cached.clients, root.cached.spaces, root.cached.monitors)
     reader.start()
   }
 
@@ -686,39 +688,44 @@ Item {
 
   // ------------------------------------------------------------------ data
 
+  // The last read, kept fresh while closed, so opening draws at once.
+  property var cached: null
+
+  // One hyprctl call for all three answers: clients, workspaces, monitors.
   QtObject {
     id: reader
-    property string clients: ""
-    property string spaces: ""
-    function start() {
-      if (!clientsProc.running) clientsProc.running = true
+    function start() { if (!readProc.running) readProc.running = true }
+  }
+
+  Process {
+    id: readProc
+    command: ["hyprctl", "-j", "--batch", "clients; workspaces; monitors"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = text.split(/\]\s*\n\s*\[/)
+        if (parts.length !== 3) { console.warn("radiant: unexpected hyprctl output"); return }
+        root.cached = { clients: parts[0] + "]", spaces: "[" + parts[1] + "]", monitors: "[" + parts[2] }
+        if (root.shown) root.loaded(root.cached.clients, root.cached.spaces, root.cached.monitors)
+      }
     }
   }
 
-  Process {
-    id: clientsProc
-    command: ["hyprctl", "clients", "-j"]
-    stdout: StdioCollector { onStreamFinished: { reader.clients = text; workspacesProc.running = true } }
-  }
-  Process {
-    id: workspacesProc
-    command: ["hyprctl", "workspaces", "-j"]
-    stdout: StdioCollector { onStreamFinished: { reader.spaces = text; monitorsProc.running = true } }
-  }
-  Process {
-    id: monitorsProc
-    command: ["hyprctl", "monitors", "-j"]
-    stdout: StdioCollector { onStreamFinished: root.loaded(reader.clients, reader.spaces, text) }
-  }
+  Timer { id: later; interval: root.shown ? 160 : 60; onTriggered: root.refresh() }
 
-  Timer { id: later; interval: 160; onTriggered: root.refresh() }
-
+  readonly property var refreshEvents: ({
+    closewindow: true, openwindow: true, movewindowv2: true, createworkspacev2: true, destroyworkspacev2: true,
+    workspacev2: true, focusedmonv2: true, moveworkspacev2: true, changefloatingmode: true, fullscreen: true,
+    monitoraddedv2: true, monitorremovedv2: true
+  })
   Connections {
     target: Hyprland
-    enabled: root.shown
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
-      if (name === "closewindow" || name === "openwindow" || name === "movewindowv2" || name === "createworkspacev2" || name === "destroyworkspacev2") later.restart()
+      if (!root.refreshEvents[name]) return
+      // Open: only what changes the windows. Closed: also what changes where
+      // you are, so the cache matches the moment you open.
+      if (root.shown && (name === "workspacev2" || name === "focusedmonv2" || name === "changefloatingmode" || name === "fullscreen")) return
+      later.restart()
     }
   }
 
@@ -727,11 +734,11 @@ Item {
   // the compositor plugin. Added at runtime, so it is gone after a config
   // reload: add it again then, and when Effects changes.
   function applyLayerRule() {
-    dispatch('hl.layer_rule({ match = { namespace = "^omarchy-radiant$" }, no_anim = true, animation = "none", blur = '
-      + (root.effects ? "true" : "false") + ', ignore_alpha = 0.3 })')
+    dispatch('function() hl.layer_rule({ match = { namespace = "^omarchy-radiant$" }, no_anim = true, animation = "none", blur = '
+      + (root.effects ? "true" : "false") + ', ignore_alpha = 0.3 }) end')
   }
   onEffectsChanged: applyLayerRule()
-  Component.onCompleted: applyLayerRule()
+  Component.onCompleted: { applyLayerRule(); reader.start() }
   Connections {
     target: Hyprland
     function onRawEvent(event) { if (event.name === "configreloaded") root.applyLayerRule() }
@@ -827,6 +834,9 @@ Item {
       shown: root.shown && root.monitorByName(modelData.name) !== null
       shownKeyboardFocus: !root.closing && modelData.name === root.focusedMonitor ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       WlrLayershell.namespace: "omarchy-radiant"
+      // Every monitor opens at once, not only the focused one: the scale
+      // check still applies, this skips the 250 ms wait for focus.
+      onShownChanged: if (shown) focusConfirmed = true
 
       Frame {
         anchors.fill: parent

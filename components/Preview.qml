@@ -10,7 +10,7 @@ ClippingRectangle {
   id: preview
 
   property var window: null
-  property bool live: true
+  property bool live: false
   property color fallback: "transparent"
 
   color: fallback
@@ -27,13 +27,18 @@ ClippingRectangle {
   readonly property real aspect: window ? Math.max(1, window.w) / Math.max(1, window.h) : 16 / 9
   readonly property bool wide: width / Math.max(1, height) < aspect
 
+  Timer { id: warm; interval: 600; running: true }
+  onVisibleChanged: if (visible) warm.restart()
+
   ScreencopyView {
     id: shot
     anchors.centerIn: parent
     width: preview.wide ? preview.height * preview.aspect : preview.width
     height: preview.wide ? preview.height : preview.width / preview.aspect
     captureSource: preview.toplevel ? preview.toplevel.wayland : null
-    live: preview.live && preview.visible && preview.width > 2
+    // Not live: stream briefly (hidden windows send an empty first frame),
+    // then keep the picture.
+    live: (preview.live || warm.running) && preview.visible && preview.width > 2
     paintCursor: false
   }
 

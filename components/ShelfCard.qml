@@ -3,7 +3,7 @@ import qs.Commons
 import "../lib/Geometry.js" as Geo
 import "../lib/Stub.js" as Stub
 
-// One workspace on the Stage shelf: its windows as live thumbnails where they
+// One workspace on the Stage shelf: its windows as thumbnails where they
 // really are, no number or label, as in hypr-radiant. The last card is
 // "+ New". Selected cards lift, glow and get the signal lock; the active
 // one has an accent underline.
@@ -96,7 +96,6 @@ Item {
         height: Math.max(2, modelData.h * inner.k)
         radius: Math.min(4, card.r / 3)
         window: modelData
-        live: rad.shown
       }
     }
   }
