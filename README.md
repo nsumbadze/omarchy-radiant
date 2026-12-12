@@ -19,32 +19,35 @@ build, and Hyprland updates don't break it.
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), appearance and
   theme. Saved as you change them.
 
-The recordings are from hypr-radiant, the compositor plugin; this plugin draws
-the same views.
-
 ## Layouts
 
 **Wall**: every workspace as a card.
 
 ![Wall](docs/workspace-wall.gif)
 
-**Carousel**: the current workspace large, the others stacked beside it,
-then a switch of layout in Preferences.
+**Carousel**: the current workspace large, the others stacked beside it.
 
 ![Carousel](docs/carousel.gif)
 
-**Ribbon**: the current workspace large, its neighbours in a row, then a few
-themes picked in Preferences.
+**Ribbon**: the current workspace large, its neighbours in a row.
 
 ![Ribbon](docs/ribbon.gif)
 
 **App Exposé**: every window of one app.
 
-![App Exposé](docs/app-expose.webp)
+![App Exposé](docs/app-expose.gif)
 
-**Opening**
+**Workspace bar**: every workspace along the top edge of Stage.
 
-![Opening](docs/opening.gif)
+![Workspace bar](docs/shelf.gif)
+
+**Find**: type to filter apps, windows and workspaces.
+
+![Find](docs/find.gif)
+
+**Preferences**
+
+![Preferences](docs/preferences.gif)
 
 ## Install
 
