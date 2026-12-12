@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "nsumbadze",
   "license": "MIT",
-  "description": "Window overview: every window on the monitor with live previews, a workspace shelf, search, drag to move, and keyboard control. Port of the hypr-radiant Hyprland plugin.",
+  "description": "Window overview from hypr-radiant: Stage with a workspace bar, Wall, Carousel, Ribbon, App Exposé, find, drag to move, and a preferences panel.",
   "kinds": [
     "overlay"
   ],

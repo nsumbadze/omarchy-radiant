@@ -5,18 +5,44 @@ overview plugin, as an Omarchy shell plugin. Same layouts, same keys, same look,
 drawn from the same numbers as the compositor plugin's renderer. Nothing to
 build, and Hyprland updates don't break it.
 
-<p align="center"><img src="docs/overview.png" alt="Radiant Stage"></p>
+![Stage](docs/stage.webp)
 
-- **Stage**: the workspace's windows spread out live, with the workspace bar
-  sliding down from the top edge. Tab switches the arrangement: Spatial,
-  Grouped (by app) and Deck (one big, the rest beside it).
-- **Wall**: every workspace as a card.
-- **Carousel** and **Ribbon**: the current workspace large, the others beside it.
+- **Stage**: the workspace's windows spread out live over a blurred desktop,
+  with the workspace bar sliding down from the top edge. Tab switches the
+  arrangement: Spatial, Grouped (by app) and Deck (one big, the rest beside it).
+- **Wall**, **Carousel** and **Ribbon**: other ways to lay out workspaces.
 - **App Exposé**: every window of one app, across workspaces.
 - **Find**: apps, windows and workspaces as you type.
 - **Preferences** (Ctrl+,): layout, arrangement, workspace bar, arrow keys,
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), appearance and
   theme. Saved as you change them.
+
+The recordings are from hypr-radiant, the compositor plugin; this plugin draws
+the same views.
+
+## Layouts
+
+**Wall**: every workspace as a card.
+
+![Wall](docs/workspace-wall.webp)
+
+**Carousel**: the current workspace large, the others stacked beside it,
+then a switch of layout in Preferences.
+
+![Carousel](docs/carousel.webp)
+
+**Ribbon**: the current workspace large, its neighbours in a row, then a few
+themes picked in Preferences.
+
+![Ribbon](docs/ribbon.webp)
+
+**App Exposé**: every window of one app.
+
+![App Exposé](docs/app-expose.webp)
+
+**Opening**
+
+![Opening](docs/opening.webp)
 
 ## Install
 
