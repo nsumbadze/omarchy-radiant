@@ -5,7 +5,7 @@ overview plugin, as an Omarchy shell plugin. Same layouts, same keys, same look,
 drawn from the same numbers as the compositor plugin's renderer. Nothing to
 build, and Hyprland updates don't break it.
 
-![Stage](docs/stage.webp)
+![Stage](docs/stage.gif)
 
 - **Stage**: the workspace's windows spread out live over a blurred desktop,
   with the workspace bar sliding down from the top edge. Tab switches the
@@ -24,17 +24,17 @@ the same views.
 
 **Wall**: every workspace as a card.
 
-![Wall](docs/workspace-wall.webp)
+![Wall](docs/workspace-wall.gif)
 
 **Carousel**: the current workspace large, the others stacked beside it,
 then a switch of layout in Preferences.
 
-![Carousel](docs/carousel.webp)
+![Carousel](docs/carousel.gif)
 
 **Ribbon**: the current workspace large, its neighbours in a row, then a few
 themes picked in Preferences.
 
-![Ribbon](docs/ribbon.webp)
+![Ribbon](docs/ribbon.gif)
 
 **App Exposé**: every window of one app.
 
@@ -42,7 +42,7 @@ themes picked in Preferences.
 
 **Opening**
 
-![Opening](docs/opening.webp)
+![Opening](docs/opening.gif)
 
 ## Install
 
