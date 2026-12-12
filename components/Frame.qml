@@ -29,10 +29,12 @@ Item {
   readonly property var mine: rad && mon ? rad.windows.filter(function(w) { return w.monitor === mon.id }) : []
   function windowsOn(ws) { return mine.filter(function(w) { return w.workspace === ws }) }
 
+  // Omarchy's block of ten workspaces for this monitor.
+  readonly property int block: rad ? rad.blockFor(monitorName, active) : 0
   readonly property var idSet: !rad || !mon ? { ids: [], create: -1 }
-    : stageMode ? Geo.shelfIds(monitorName, rad.workspaces, active)
-    : layout === "workspace_wall" ? Geo.wallIds(monitorName, rad.workspaces, active)
-    : Geo.sequenceIds(monitorName, rad.workspaces, active)
+    : stageMode ? Geo.shelfIds(monitorName, rad.workspaces, active, block)
+    : layout === "workspace_wall" ? Geo.wallIds(monitorName, rad.workspaces, active, block)
+    : Geo.sequenceIds(monitorName, rad.workspaces, active, block)
   readonly property var ids: idSet.ids
   readonly property int createId: idSet.create
 
@@ -301,6 +303,11 @@ Item {
   property real pressX: 0
   property real pressY: 0
   property bool dragging: false
+  Connections {
+    target: fr.rad
+    ignoreUnknownSignals: true
+    function onShownChanged() { if (!fr.rad.shown) { fr.dragging = false; fr.pressTarget = null; fr.pressKey = "" } }
+  }
   property bool inShelfBand: false
   property bool inDockBand: false
   property real wheelSum: 0
@@ -597,6 +604,8 @@ Item {
       fr.pressKey = h && h.kind === "window" ? h.key : ""
       if (fr.pressKey) pressT.go(1, Math.round(0.30 * rad.dur))
     }
+    // Taken away mid-press (the overlay closed, a grab): drop the drag.
+    onCanceled: { fr.pressTarget = null; fr.pressKey = ""; fr.dragging = false; pressT.go(0, 0) }
     onReleased: function(event) {
       if (event.button !== Qt.LeftButton) return
       var pressed = fr.pressTarget

@@ -9,7 +9,8 @@ build, and Hyprland updates don't break it.
 
 ![Stage](docs/stage.gif)
 
-- **Stage**: the workspace's windows spread out live over a blurred desktop,
+- **Stage**: the workspace's windows spread out over a blurred desktop (the
+  selected or hovered one updates live, the rest show a still),
   with the workspace bar sliding down from the top edge. Tab switches the
   arrangement: Spatial, Grouped (by app) and Deck (one big, the rest beside it).
 - **Wall**, **Carousel** and **Ribbon**: other ways to lay out workspaces.
@@ -55,7 +56,8 @@ build, and Hyprland updates don't break it.
 omarchy plugin add https://github.com/nsumbadze/omarchy-radiant.git --enable
 ```
 
-Bind it in `~/.config/hypr/bindings.lua`:
+Bind it in `~/.config/hypr/bindings.lua`. Super + A is Omarchy's Select all
+by default; this takes it over, so pick another key if you use that:
 
 ```lua
 o.rebind("SUPER + A", "Radiant", { panel = "io.github.nsumbadze.radiant" })
@@ -89,9 +91,9 @@ Needs Omarchy 4 (Quattro).
 | ← → | previous / next workspace |
 | ↑ ↓ | previous / next window; up from the first goes to the workspace |
 | Enter, click | go to the window or workspace |
-| 1–9 | go to that workspace |
-| Tab | next arrangement (Spatial, Grouped, Deck) |
-| / or start typing | find |
+| 1–9 | go to that workspace of the focused monitor (as Super + 1–9) |
+| Tab | next arrangement (Spatial, Grouped, Deck); with `tab_cycles_windows`, next window, and Ctrl+Tab changes arrangement |
+| / or start typing | find (with `vim_keys`, only /: h, j, k, l move) |
 | Ctrl+, | preferences |
 | Esc | leave find or preferences, then close |
 
@@ -104,7 +106,7 @@ closes it.
 
 ```sh
 omarchy-shell shell toggle io.github.nsumbadze.radiant
-omarchy-shell shell summon io.github.nsumbadze.radiant '{"workspace": 3}'
+omarchy-shell shell summon io.github.nsumbadze.radiant '{"workspace": 3}'      # 1-10: of the focused monitor
 omarchy-shell shell summon io.github.nsumbadze.radiant '{"app": true}'          # App Exposé
 omarchy-shell shell summon io.github.nsumbadze.radiant '{"preferences": true}'
 omarchy-shell shell summon io.github.nsumbadze.radiant '{"find": true}'         # or '{"find": "text"}'
@@ -114,7 +116,17 @@ omarchy-shell shell summon io.github.nsumbadze.radiant '{"shelf": "toggle"}'    
 ## Settings
 
 The preferences panel saves to `~/.config/hypr-radiant/preferences.conf`, the
-same file the compositor plugin uses, so your choices carry over.
+same file the compositor plugin uses, so your choices carry over. Only the
+changed line is rewritten; other lines and comments stay. The folder is made
+the first time you change something.
+
+Workspaces follow Omarchy's per-monitor blocks: each monitor shows its own ten,
+numbered 1–10 as on the bar.
+
+For the blurred backdrop, Radiant adds a Hyprland layer rule for its own
+overlay (`omarchy-radiant`) when it first opens, and again after a config
+reload. It is set at runtime only; nothing is written to your Hyprland config.
+While closed, Radiant runs nothing in the background.
 
 What the compositor plugin read from `plugin:radiant:*` goes in
 `~/.config/hypr-radiant/shell.conf` (`key = value`, all optional):
@@ -128,7 +140,7 @@ What the compositor plugin read from `plugin:radiant:*` goes in
 | `rounding` | `-1` | 0–40 overrides the chrome |
 | `border_size` | `-1` | 0–12 overrides the chrome |
 | `border_color` | `auto` | selected border, `#rrggbb` |
-| `effects` | `auto` | shadows and glows: `auto`, `on`, `off` |
+| `effects` | `auto` | shadows, glows and the backdrop blur: `auto`, `on`, `off` |
 | `spacing` | `1.0` | 0.5–2 for Wall, Carousel, Ribbon |
 | `shelf` | `auto` | workspace bar: `auto`, `always`, `hidden` |
 | `window_navigation` | `list` | arrows: `list` or `spatial` |
@@ -138,7 +150,8 @@ What the compositor plugin read from `plugin:radiant:*` goes in
 | `font_family` | `JetBrainsMono Nerd Font` | |
 
 Colours come from the Omarchy theme (background, foreground, accent), or the
-theme picked in preferences.
+theme picked in preferences. With animations off in Hyprland
+(`omarchy toggle animations`), Radiant doesn't animate either.
 
 ## Development
 

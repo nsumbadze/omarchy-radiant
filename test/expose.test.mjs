@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
 const source = readFileSync(new URL("../lib/Expose.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "")
-const E = new Function(source + "\nreturn { parseClients, parseWorkspaces, suggestions, focusLua, closeLua, moveLua, workspaceLua, monitorFocusLua, workspaceToMonitorLua }")()
+const E = new Function(source + "\nreturn { parseClients, parseWorkspaces, suggestions, focusLua, closeLua, moveLua, workspaceLua, monitorFocusLua, workspaceToMonitorLua, slotFocusLua, parseBlocks }")()
 
 
 test("clients are parsed and bounded, special workspaces and bad addresses dropped", () => {
@@ -51,4 +51,14 @@ test("monitor lua refuses odd names", () => {
   assert.equal(E.monitorFocusLua("DP-1"), 'hl.dsp.focus({ monitor = "DP-1" })')
   assert.throws(() => E.monitorFocusLua('x" })'))
   assert.throws(() => E.workspaceToMonitorLua(3, "a b"))
+})
+
+test("slot focus uses Omarchy's per-monitor command, checked", () => {
+  assert.equal(E.slotFocusLua(3, "HDMI-A-2"), 'o.workspaces.focus(3, "HDMI-A-2")')
+  assert.throws(() => E.slotFocusLua(11, "DP-1"))
+  assert.throws(() => E.slotFocusLua(1, 'DP-1") os.exit("'))
+  assert.equal(E.workspaceLua(123), 'hl.dsp.focus({ workspace = "123" })')
+  assert.deepEqual(E.parseBlocks("0\tDP-1\tDell A\n1\tHDMI-A-2\tDell B\n1\tbad name\tx\n"), { "DP-1": 0, "HDMI-A-2": 1 })
+  const named = E.suggestions([], [{ id: 13, name: "13", monitor: "HDMI-A-2" }], "")
+  assert.equal(named.find(r => r.kind === "workspace").label, "Workspace 3")
 })

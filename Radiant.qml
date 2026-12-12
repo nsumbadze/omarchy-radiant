@@ -43,7 +43,8 @@ Item {
 
   readonly property string layout: eff.layout
   readonly property string motion: eff.motion === "config" ? "config" : eff.motion
-  readonly property int d0: config.animation_duration
+  // Off when animations are off in Hyprland (Omarchy's reduce motion).
+  readonly property int d0: Style.reduceMotion ? 0 : config.animation_duration
   readonly property int dur: Theme.duration(motion, d0, layout)
   readonly property var ent: Theme.entrance(motion)
   readonly property var ch: Theme.chrome(eff.chrome, config.rounding, config.border_size, config.effects, desktopChrome)
@@ -63,8 +64,8 @@ Item {
     foreground: Theme.rgba(Commons.Color.foreground) || Theme.rgba("#d8dadd"),
     accent: Theme.rgba(Commons.Color.accent) || Theme.rgba("#7b858e")
   }
-  readonly property var fgPal: config.foreground_color && config.foreground_color !== "auto" ? Theme.rgba(config.foreground_color) : pal.foreground
-  readonly property var bgPal: config.background_color && config.background_color !== "auto" ? Theme.rgba(config.background_color) : pal.background
+  readonly property var fgPal: pal.foreground
+  readonly property var bgPal: pal.background
   readonly property var accentLitPal: Theme.tint(pal.accent, fgPal, 0.24)
   readonly property var selectedBorderPal: config.border_color !== "auto" && Theme.rgba(config.border_color) ? Theme.rgba(config.border_color) : pal.accent
 
@@ -88,7 +89,6 @@ Item {
   property bool closing: false
   property bool shown: false
   property bool armed: false
-  property bool openKeyHeld: false
 
   property var windows: []
   property var workspaces: []
@@ -161,10 +161,11 @@ Item {
     try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) { payload = {} }
     if (root.opened && !root.closing) {
       // Already open: only the payload's extra.
+      var again = root.payloadWorkspace(payload)
+      if (again > 0) root.preview(root.focusedMonitor, again)
+      if (payload.app) root.openApp()
       if (payload.preferences) root.togglePrefs()
       if (payload.shelf) root.shelfCommand(String(payload.shelf))
-    if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
-      if (payload.app) root.openApp()
       if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
       return
     }
@@ -190,6 +191,7 @@ Item {
     root.settledData = false
     openT.set(0)
     root.loadSettings()
+    if (!root.ruleApplied || root.ruleEffects !== root.effects) root.applyLayerRule()
     if (root.cached && !later.running && !readProc.running)
       root.loaded(root.cached.clients, root.cached.spaces, root.cached.monitors)
     reader.start()
@@ -224,6 +226,8 @@ Item {
   function release() {
     root.windows = []
     root.dragKey = ""
+    root.dragSource = null
+    liftT.set(0)
     root.settle = null
     root.closingKey = ""
   }
@@ -270,6 +274,7 @@ Item {
     root.settledData = true
     if (first) root.begin()
     else root.keepSelection()
+    if (root.closeVerify) root.verifyClose()
   }
 
   property bool settledData: false
@@ -280,8 +285,8 @@ Item {
     for (var i = 0; i < root.monitors.length; i++) previews[root.monitors[i].name] = root.monitors[i].active
     var payload = root.pendingPayload || {}
     var focused = root.monitorByName(root.focusedMonitor)
-    var ws = Number(payload.workspace)
-    if (focused && ws >= 1 && ws <= 99) previews[focused.name] = Math.floor(ws)
+    var ws = root.payloadWorkspace(payload)
+    if (focused && ws > 0) previews[focused.name] = ws
     root.previews = previews
     root.sel = { monitor: root.focusedMonitor, kind: "workspace", ws: focused ? previews[focused.name] : -1, key: "" }
     if (root.layout === "stage" && root.shelfMode === "always") root.setShelf(root.focusedMonitor, true, false)
@@ -406,11 +411,44 @@ Item {
   }
 
   function focusWorkspace(monitorName, ws) {
-    if (!(ws >= 1 && ws <= 99)) return
+    if (!(ws >= 1 && ws <= 999)) return
+    var name = monitorName || root.focusedMonitor
+    var mon = root.monitorByName(name)
+    // One of the monitor's own ten: Omarchy's slot focus, as Super + N.
+    if (mon && Geo.blockOf(ws) === root.blockFor(name, mon.active)) {
+      try { root.dispatch(Expose.slotFocusLua(Geo.slotOf(ws), name)); return } catch (e) {}
+    }
     if (monitorName && monitorName !== root.focusedMonitor) {
       try { root.dispatch(Expose.monitorFocusLua(monitorName)) } catch (e) {}
     }
-    root.dispatch(Expose.workspaceLua(ws))
+    try { root.dispatch(Expose.workspaceLua(ws)) } catch (e) {}
+  }
+
+  // Omarchy's block of ten for a monitor: from its state file, else from the
+  // workspace the monitor shows.
+  property var blocks: ({})
+  function blockFor(monitorName, activeId) {
+    var b = root.blocks[monitorName]
+    if (b !== undefined) return b
+    return activeId > 0 ? Geo.blockOf(activeId) : 0
+  }
+
+  // {"workspace": N}: slot N (1-10) of the focused monitor, or a workspace id.
+  function payloadWorkspace(payload) {
+    var n = Math.floor(Number(payload && payload.workspace))
+    if (!(n >= 1 && n <= 999)) return -1
+    if (n > 10) return n
+    var mon = root.monitorByName(root.focusedMonitor)
+    return root.blockFor(root.focusedMonitor, mon ? mon.active : -1) * 10 + n
+  }
+
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/monitors/workspaces"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.blocks = Expose.parseBlocks(text())
+    onLoadFailed: root.blocks = ({})
+    onFileChanged: reload()
   }
 
   function activate(target) {
@@ -426,9 +464,12 @@ Item {
     }
   }
 
+  // 1-9: that slot of the focused monitor's ten, as Super + N.
   function jump(n) {
+    var mon = root.monitorByName(root.focusedMonitor)
+    var ws = root.blockFor(root.focusedMonitor, mon ? mon.active : -1) * 10 + n
     root.closeNow()
-    root.focusWorkspace(root.focusedMonitor, n)
+    root.focusWorkspace(root.focusedMonitor, ws)
   }
 
   // Close button: the card shrinks away, then a polite close.
@@ -458,15 +499,18 @@ Item {
   Timer {
     id: closeCheck
     interval: 140
-    onTriggered: {
-      root.refresh()
-      if (root.closingKey && root.windowByKey(root.closingKey)) {
-        closeT.go(1, Math.max(80, Math.round(0.55 * root.d0)))
-        restoreClose.restart()
-      }
-    }
+    // Decided once the read after the close request has landed.
+    onTriggered: { root.closeVerify = true; root.refresh() }
   }
   Timer { id: restoreClose; interval: 400; onTriggered: root.closingKey = "" }
+  property bool closeVerify: false
+  function verifyClose() {
+    root.closeVerify = false
+    if (root.closingKey && root.windowByKey(root.closingKey)) {
+      closeT.go(1, Math.max(80, Math.round(0.55 * root.d0)))
+      restoreClose.restart()
+    }
+  }
 
   function sendWindow(key, target) {
     var w = root.windowByKey(key)
@@ -597,7 +641,7 @@ Item {
     for (var k in root.prefs) p[k] = root.prefs[k]
     p[key] = value
     root.prefs = p
-    prefsFile.setText(Prefs.serializePrefs(p))
+    root.writePrefs(key, value)
     if (key === "workspace_view" || key === "window_view" || key === "motion") {
       root.arrangement = p.window_view || "spatial"
       root.appFilter = ""
@@ -666,7 +710,7 @@ Item {
 
     if (event.key === Qt.Key_Escape) { root.closeNow(); return }
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-      if (!root.openKeyHeld) root.activate(root.sel)
+      root.activate(root.sel)
       return
     }
     if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
@@ -703,7 +747,12 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var parts = text.split(/\]\s*\n\s*\[/)
-        if (parts.length !== 3) { console.warn("radiant: unexpected hyprctl output"); return }
+        if (parts.length !== 3) {
+          console.warn("radiant: unexpected hyprctl output")
+          // Opened with nothing to show: close rather than sit there empty.
+          if (root.shown && !root.settledData) root.closeNow()
+          return
+        }
         root.cached = { clients: parts[0] + "]", spaces: "[" + parts[1] + "]", monitors: "[" + parts[2] }
         if (root.shown) root.loaded(root.cached.clients, root.cached.spaces, root.cached.monitors)
       }
@@ -722,45 +771,62 @@ Item {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (!root.refreshEvents[name]) return
-      // Open: only what changes the windows. Closed: also what changes where
-      // you are, so the cache matches the moment you open.
-      if (root.shown && (name === "workspacev2" || name === "focusedmonv2" || name === "changefloatingmode" || name === "fullscreen")) return
+      // Closed: nothing. Opening reads afresh (showing the last read first).
+      if (!root.shown) return
+      if (name === "workspacev2" || name === "focusedmonv2" || name === "changefloatingmode" || name === "fullscreen") return
       later.restart()
     }
   }
 
-  // The session locked: gone.
   // Frosted glass: Hyprland blurs what is behind the overlay, as it did for
-  // the compositor plugin. Added at runtime, so it is gone after a config
-  // reload: add it again then, and when Effects changes.
+  // the compositor plugin. A runtime layer rule for this overlay's own
+  // namespace, added when it first opens and again after a config reload
+  // (which drops it) or an Effects change. Nothing is written to your config.
+  property bool ruleApplied: false
+  property bool ruleEffects: false
   function applyLayerRule() {
+    root.ruleApplied = true
+    root.ruleEffects = root.effects
     dispatch('function() hl.layer_rule({ match = { namespace = "^omarchy-radiant$" }, no_anim = true, animation = "none", blur = '
       + (root.effects ? "true" : "false") + ', ignore_alpha = 0.3 }) end')
   }
-  onEffectsChanged: applyLayerRule()
-  Component.onCompleted: { applyLayerRule(); reader.start() }
+  onEffectsChanged: if (root.shown && root.ruleEffects !== root.effects) applyLayerRule()
+  Component.onCompleted: reader.start()
   Connections {
     target: Hyprland
-    function onRawEvent(event) { if (event.name === "configreloaded") root.applyLayerRule() }
-  }
-
-  Connections {
-    target: root.shell
-    ignoreUnknownSignals: true
-    function onSessionLockedChanged() { if (root.shell.sessionLocked && root.shown) root.closeNow() }
+    function onRawEvent(event) { if (event.name === "configreloaded") root.ruleApplied = false }
   }
 
   // ------------------------------------------------------------ settings io
 
   function loadSettings() {
-    mkdir.running = true
     prefsFile.reload()
     configFile.reload()
     desktopProc.running = true
     root.loadTheme()
   }
 
-  Process { id: mkdir; command: ["mkdir", "-p", root.configDir] }
+  // Only the changed key is rewritten; other lines and comments, and keys
+  // the compositor plugin knows and this one doesn't, stay as they are. The
+  // folder is made on the first write, not on open.
+  property var prefsChanges: ({})
+  function writePrefs(key, value) {
+    var c = {}
+    for (var k in root.prefsChanges) c[k] = root.prefsChanges[k]
+    c[key] = value
+    root.prefsChanges = c
+    if (!mkdir.running) mkdir.running = true
+  }
+  Process {
+    id: mkdir
+    command: ["mkdir", "-p", root.configDir]
+    onExited: function(code) {
+      if (code !== 0) return
+      var changes = root.prefsChanges
+      root.prefsChanges = ({})
+      prefsFile.setText(Prefs.mergePrefs(prefsFile.text(), changes))
+    }
+  }
 
   FileView {
     id: prefsFile
@@ -798,16 +864,25 @@ Item {
   }
 
   // The THEME row: a named Omarchy theme's colours, else the desktop's.
+  // One read at a time; a result for a theme no longer picked is dropped, and
+  // the latest pick is read once the running one ends.
   function loadTheme() {
     var slug = root.prefs.native_theme
     if (!slug || slug === "auto" || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(slug)) { root.themePalette = null; return }
+    if (themeProc.running) return
+    themeProc.slug = slug
     themeProc.command = ["sh", "-c", "cat \"$HOME/.config/omarchy/themes/$1/colors.toml\" 2>/dev/null || cat \"${OMARCHY_PATH:-/usr/share/omarchy}/themes/$1/colors.toml\"", "radiant", slug]
     themeProc.running = true
   }
 
   Process {
     id: themeProc
-    stdout: StdioCollector { onStreamFinished: root.themePalette = Theme.parseColorsToml(text) }
+    property string slug: ""
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: if (themeProc.slug === root.prefs.native_theme) root.themePalette = Theme.parseColorsToml(text)
+    }
+    onRunningChanged: if (!running && themeProc.slug !== root.prefs.native_theme) Qt.callLater(root.loadTheme)
   }
 
   Process {

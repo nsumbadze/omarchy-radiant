@@ -6,18 +6,40 @@ import { readFileSync } from "node:fs"
 const load = (file, names) => new Function(
   readFileSync(new URL("../lib/" + file, import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") +
   "\nreturn {" + names.join(",") + "}")()
-const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing"])
+const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing"])
 const T = load("Theme.js", ["rgba", "surface", "curve", "duration", "appGlyph", "appLabel", "parseColorsToml", "chrome", "themeName"])
-const P = load("Prefs.js", ["parsePrefs", "serializePrefs", "parseConfig", "effective", "visibleRows", "step", "ROWS"])
+const P = load("Prefs.js", ["parsePrefs", "serializePrefs", "mergePrefs", "parseConfig", "effective", "visibleRows", "step", "ROWS"])
 
 const overlaps = (a, b) => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01
 const near = (a, b, e = 0.1) => Math.abs(a - b) < e
 
-test("shelf slots fill gaps, skip other monitors' and add a create slot", () => {
-  const ws = [{ id: 1, monitor: "DP-1" }, { id: 2, monitor: "HDMI-A-2" }, { id: 4, monitor: "DP-1" }, { id: 7, monitor: "HDMI-A-2" }]
-  assert.deepEqual(G.shelfIds("DP-1", ws, 1), { ids: [1, 3, 4, 8], create: 8 })
-  assert.deepEqual(G.sequenceIds("DP-1", ws, 1), { ids: [1, 4, 8], create: 8 })
-  assert.equal(G.wallIds("DP-1", ws, 1).ids.length, 6)
+test("one monitor: gaps filled, a create slot after the highest", () => {
+  const ws = [{ id: 1, monitor: "DP-1" }, { id: 4, monitor: "DP-1" }]
+  assert.deepEqual(G.shelfIds("DP-1", ws, 1, 0), { ids: [1, 2, 3, 4, 5], create: 5 })
+  assert.deepEqual(G.sequenceIds("DP-1", ws, 1, 0), { ids: [1, 4, 5], create: 5 })
+  assert.deepEqual(G.wallIds("DP-1", ws, 1, 0).ids, [1, 2, 3, 4, 5, 6])
+})
+
+test("each monitor shows its own block of ten, labelled by slot", () => {
+  // Omarchy: DP-1 owns 1-10, HDMI-A-2 owns 11-20.
+  const ws = [{ id: 1, monitor: "DP-1" }, { id: 3, monitor: "DP-1" }, { id: 11, monitor: "HDMI-A-2" }, { id: 13, monitor: "HDMI-A-2" }]
+  assert.deepEqual(G.shelfIds("HDMI-A-2", ws, 11, 1), { ids: [11, 12, 13, 14], create: 14 })
+  assert.deepEqual(G.sequenceIds("HDMI-A-2", ws, 11, 1), { ids: [11, 13, 14], create: 14 })
+  assert.deepEqual(G.wallIds("HDMI-A-2", ws, 11, 1).ids, [11, 12, 13, 14, 15, 16])
+  assert.ok(!G.shelfIds("HDMI-A-2", ws, 11, 1).ids.some(id => id < 11))
+  assert.equal(G.slotOf(13), 3)
+  assert.equal(G.blockOf(13), 1)
+})
+
+test("workspaces from another block sitting on a monitor come after its own", () => {
+  // DP-1's monitor was unplugged: its workspace 2 now sits on HDMI-A-2.
+  const ws = [{ id: 2, monitor: "HDMI-A-2" }, { id: 11, monitor: "HDMI-A-2" }]
+  assert.deepEqual(G.sequenceIds("HDMI-A-2", ws, 11, 1), { ids: [11, 12, 2], create: 12 })
+})
+
+test("a full block has no create slot", () => {
+  const ws = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, monitor: "DP-1" }))
+  assert.equal(G.shelfIds("DP-1", ws, 1, 0).create, -1)
 })
 
 test("stage frame matches hypr-radiant at 1920x1080", () => {
@@ -122,4 +144,12 @@ test("preferences round-trip and fall back", () => {
   assert.equal(e.layout, "ribbon")
   assert.equal(P.visibleRows("ribbon").length, 5)
   assert.equal(P.step(P.ROWS[0], "config", 1, "ribbon"), "stage")
+})
+
+test("saving a preference keeps the rest of the file as it was", () => {
+  const before = "# mine\nlayout = stage  # first pick\nfuture_key = 7\nmotion = quattro\n"
+  const after = P.mergePrefs(before, { layout: "carousel" })
+  assert.equal(after, "# mine\nlayout = carousel  # first pick\nfuture_key = 7\nmotion = quattro\n")
+  assert.equal(P.mergePrefs("", { layout: "ribbon" }), "# hypr-radiant preferences\nlayout = ribbon\n")
+  assert.equal(P.mergePrefs("layout = a\nlayout = b\n", { layout: "c" }), "layout = c\n")
 })
