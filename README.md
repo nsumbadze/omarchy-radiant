@@ -1,5 +1,7 @@
 # Radiant
 
+![Radiant](preview.png)
+
 [hypr-radiant](https://github.com/nsumbadze/hypr-radiant), the Hyprland
 overview plugin, as an Omarchy shell plugin. Same layouts, same keys, same look,
 drawn from the same numbers as the compositor plugin's renderer. Nothing to
