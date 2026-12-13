@@ -666,5 +666,6 @@ Item {
     id: keys
     focus: true
     Keys.onPressed: function(event) { rad.handleKey(event) }
+    Keys.onReleased: function(event) { rad.handleRelease(event) }
   }
 }

@@ -109,6 +109,12 @@ key hints, scroll up/down shows/hides the bar, Ctrl+wheel changes workspace.
 Drag a window onto a workspace (or "+ New") to move it there. The ✕ on a window
 closes it.
 
+While Radiant has keyboard focus, it asks Hyprland to pause desktop
+shortcuts and touchpad gestures. This keeps three-finger swipes from
+switching workspaces or opening the console or menu behind the overview.
+Super + R closes the overview, and Esc still backs out of search and
+preferences. Custom bindings that bypass inhibition remain active.
+
 ## Commands
 
 ```sh

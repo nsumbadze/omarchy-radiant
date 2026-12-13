@@ -663,9 +663,32 @@ Item {
 
   // ------------------------------------------------------------- keyboard
 
+  // The focused overlay inhibits global shortcuts along with gestures.
+  // Handle the toggle here too, without bypassing other apps' inhibitors.
+  property bool superPressed: false
+  onArmedChanged: superPressed = false
+
+  function handleRelease(event) {
+    if (event.isAutoRepeat || !root.superPressed) return
+    root.superPressed = false
+    if (root.armed && event.key === Qt.Key_Meta) {
+      event.accepted = true
+      root.closeNow()
+    }
+  }
+
   function handleKey(event) {
     event.accepted = true
-    if (!root.armed || (event.modifiers & (Qt.MetaModifier | Qt.AltModifier))) return
+    if (!root.armed) return
+    if (!event.isAutoRepeat) {
+      root.superPressed = root.shortcutKey === "Super_L" && event.key === Qt.Key_Meta
+        && event.nativeScanCode === 133 && !(event.modifiers & ~Qt.MetaModifier)
+      if (event.key === Qt.Key_R && event.modifiers === Qt.MetaModifier) {
+        root.closeNow()
+        return
+      }
+    }
+    if (event.modifiers & (Qt.MetaModifier | Qt.AltModifier)) return
     var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
     var shift = (event.modifiers & Qt.ShiftModifier) !== 0
     var key = Util.readingKey ? Util.readingKey(event) : event.key
@@ -796,10 +819,12 @@ Item {
     onPressed: if (root.shell) root.shell.toggle(root.pluginId, "{}")
   }
 
+  property string shortcutKey: ""
   property bool configReady: false
   readonly property bool shortcutEnabled: configReady && config.shortcut_enabled === 1
   onShortcutEnabledChanged: syncShortcut()
   function syncShortcut() {
+    root.shortcutKey = ""
     if (root.shortcutEnabled) shortcutProbe.running = true
     else root.dispatch(Shortcut.binding(""))
   }
@@ -810,8 +835,8 @@ Item {
       waitForEnd: true
       onStreamFinished: {
         if (!root.shortcutEnabled) return
-        var key = Shortcut.choose(text)
-        if (key) root.dispatch(Shortcut.binding(key))
+        root.shortcutKey = Shortcut.choose(text)
+        if (root.shortcutKey) root.dispatch(Shortcut.binding(root.shortcutKey))
       }
     }
   }
@@ -940,6 +965,13 @@ Item {
       // Every monitor opens at once, not only the focused one: the scale
       // check still applies, this skips the 250 ms wait for focus.
       onShownChanged: if (shown) focusConfirmed = true
+
+      // Exclusive keyboard focus alone still lets compositor gestures
+      // switch workspaces and open panels behind the overview.
+      ShortcutInhibitor {
+        window: overlay
+        enabled: overlay.shown && overlay.shownKeyboardFocus === WlrKeyboardFocus.Exclusive
+      }
 
       Frame {
         anchors.fill: parent
