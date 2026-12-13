@@ -27,8 +27,7 @@ ClippingRectangle {
   readonly property real aspect: window ? Math.max(1, window.w) / Math.max(1, window.h) : 16 / 9
   readonly property bool wide: width / Math.max(1, height) < aspect
 
-  Timer { id: warm; interval: 600; running: true }
-  onVisibleChanged: if (visible) warm.restart()
+  Timer { id: warm; interval: 160; running: preview.visible }
 
   ScreencopyView {
     id: shot

@@ -514,7 +514,7 @@ Item {
     z: 5
 
     Repeater {
-      model: fr.ids
+      model: fr.stageMode && fr.shelfP > 0 ? fr.ids : []
       ShelfCard {
         required property int modelData
         required property int index
