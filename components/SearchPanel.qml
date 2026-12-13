@@ -11,7 +11,8 @@ Item {
   property var radiant: null
   readonly property var rad: radiant || Stub.radiant
   readonly property var list: rad.results
-  readonly property var g: Geo.searchPanel(width, height, list.length)
+  readonly property real e: rad.expansion
+  readonly property var g: Geo.searchPanel(width, height, list.length, e)
   readonly property real a: rad.openP
   readonly property int start: Math.max(0, Math.min(rad.searchIndex - g.capacity + 1, list.length - g.capacity))
   readonly property var shownRows: list.slice(start, start + g.capacity)
@@ -63,23 +64,23 @@ Item {
         textFormat: Text.PlainText
         text: ">"
         color: rad.accent(1)
-        font.family: rad.font; font.pixelSize: 14
+        font.family: rad.font; font.pixelSize: rad.fontPx(14)
       }
       Text {
         x: prompt.x + prompt.width + 10; anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(1, parent.width - 106 - x)
+        width: Math.max(1, parent.width - 106 * search.e - x)
         elide: Text.ElideLeft
         textFormat: Text.PlainText
         text: (rad.query.length ? rad.query : rad.t("search.placeholder")) + "_"
         color: rad.fg(rad.query.length ? 1 : 0.38)
-        font.family: rad.font; font.pixelSize: 14
+        font.family: rad.font; font.pixelSize: rad.fontPx(14)
       }
       Text {
-        x: parent.width - 84; y: 17
+        x: parent.width - 84 * search.e; anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: rad.t("search.found").arg((search.list.length < 10 ? "0" : "") + Math.min(99, search.list.length))
         color: rad.fg(0.50)
-        font.family: rad.font; font.pixelSize: 11
+        font.family: rad.font; font.pixelSize: rad.fontPx(11)
       }
     }
 
@@ -104,47 +105,47 @@ Item {
           color: rad.accent(1)
         }
         Text {
-          x: 18; y: 8
+          x: 18; y: 8 * search.e
           textFormat: Text.PlainText
           text: row.modelData.kind === "app" ? "APP" : row.modelData.kind === "window" ? "WIN" : "WS"
           color: row.selected ? rad.accent(0.94) : rad.fg(0.48)
-          font.family: rad.font; font.pixelSize: 9
+          font.family: rad.font; font.pixelSize: rad.fontPx(9)
         }
         Text {
-          x: 18; y: 25
+          x: 18; y: 25 * search.e; width: 58 * search.e - x - 2; elide: Text.ElideRight
           textFormat: Text.PlainText
           text: row.modelData.kind === "workspace" ? "#" + row.modelData.workspace : Theme.appGlyph(row.modelData.window ? row.modelData.window.appClass : "")
           color: row.selected ? rad.accent(1) : rad.fg(0.72)
-          font.family: rad.font; font.pixelSize: 14
+          font.family: rad.font; font.pixelSize: rad.fontPx(14)
         }
         Rectangle {
-          x: 58; y: 10; width: 1; height: row.height - 20
+          x: 58 * search.e; y: 10; width: 1; height: row.height - 20
           color: row.selected ? rad.accent(0.42) : rad.fg(0.11)
         }
         Text {
-          x: 76; y: 8; width: Math.max(1, row.width - 184)
+          x: 76 * search.e; y: 8 * search.e; width: Math.max(1, row.width - 184 * search.e)
           elide: Text.ElideRight
           textFormat: Text.PlainText
           text: row.modelData.label
           color: rad.fg(row.selected ? 1 : 0.88)
-          font.family: rad.font; font.pixelSize: 14
+          font.family: rad.font; font.pixelSize: rad.fontPx(14)
         }
         Text {
-          x: 76; y: 31; width: Math.max(1, row.width - 184)
+          x: 76 * search.e; y: 31 * search.e; width: Math.max(1, row.width - 184 * search.e)
           elide: Text.ElideRight
           textFormat: Text.PlainText
           text: row.modelData.kind === "app" ? rad.tn("search.appContext", row.modelData.count).arg(row.modelData.count)
             : row.modelData.kind === "window" ? rad.t("search.windowContext").arg(row.modelData.app).arg(row.modelData.window.workspace)
             : rad.t("search.workspaceContext")
           color: rad.fg(row.selected ? 0.58 : 0.42)
-          font.family: rad.font; font.pixelSize: 11
+          font.family: rad.font; font.pixelSize: rad.fontPx(11)
         }
         Text {
-          x: row.width - 78; y: 22
+          x: row.width - 78 * search.e; anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: row.modelData.kind === "app" ? "OPEN" : row.modelData.kind === "window" ? "FOCUS" : "SWITCH"
           color: row.selected ? rad.accent(0.88) : rad.fg(0.28)
-          font.family: rad.font; font.pixelSize: 9
+          font.family: rad.font; font.pixelSize: rad.fontPx(9)
         }
         MouseArea {
           anchors.fill: parent
@@ -160,31 +161,31 @@ Item {
     Item {
       visible: search.list.length === 0
       x: search.g.input.x - search.g.panel.x; y: search.g.resultsY - search.g.panel.y
-      width: search.g.input.w; height: 64
+      width: search.g.input.w; height: 64 * search.e
       Rectangle { anchors.fill: parent; radius: rad.radius(12); color: search.rowColors(false) }
       Rectangle { x: 0; y: 12; width: 3; height: parent.height - 24; color: rad.accent(0.42) }
       Text {
-        x: 18; y: 12
+        x: 18; y: 12 * search.e; width: parent.width - 36; elide: Text.ElideRight
         textFormat: Text.PlainText
         text: rad.t("search.none")
         color: rad.accent(0.78)
-        font.family: rad.font; font.pixelSize: 14
+        font.family: rad.font; font.pixelSize: rad.fontPx(14)
       }
       Text {
-        x: 18; y: 37
+        x: 18; y: 37 * search.e; width: parent.width - 36; elide: Text.ElideRight
         textFormat: Text.PlainText
         text: rad.t("search.noneHint")
         color: rad.fg(0.48)
-        font.family: rad.font; font.pixelSize: 11
+        font.family: rad.font; font.pixelSize: rad.fontPx(11)
       }
     }
 
     Text {
-      x: 28; y: parent.height - 24
+      x: 28; y: parent.height - 24 * search.e; width: parent.width - 56; elide: Text.ElideRight
       textFormat: Text.PlainText
       text: rad.t("search.footer")
       color: rad.fg(0.48)
-      font.family: rad.font; font.pixelSize: 11
+      font.family: rad.font; font.pixelSize: rad.fontPx(11)
     }
   }
 }

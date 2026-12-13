@@ -103,23 +103,25 @@ Item {
   // "+ New"
   Text {
     visible: card.isNew
-    x: 0; y: (card.height - 36) / 2 - 7; width: card.width; height: 36
+    x: 0; y: 0; width: card.width; height: card.height - 16 * rad.expansion - 8
+    fontSizeMode: Text.Fit
     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
     textFormat: Text.PlainText
     text: "+"
     color: rad.accent(card.selected ? 1 : 0.78)
     font.family: rad.font
-    font.pixelSize: 32
+    font.pixelSize: rad.fontPx(32)
   }
   Text {
     visible: card.isNew
-    x: 0; y: card.height - 27; width: card.width; height: 16
+    x: 0; y: card.height - height - 8; width: card.width; height: 16 * rad.expansion
+    fontSizeMode: Text.Fit
     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
     textFormat: Text.PlainText
     text: rad.t("shelf.new")
     color: rad.fg(card.selected ? 0.82 : 0.56)
     font.family: rad.font
-    font.pixelSize: 9
+    font.pixelSize: rad.fontPx(9)
   }
 
   SignalLock {

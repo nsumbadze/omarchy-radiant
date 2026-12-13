@@ -136,14 +136,14 @@ Item {
       color: Qt.tint(rad.fg(1), rad.bg(card.hot))
       opacity: 0.96 * closeBox.rev
       font.family: rad.font
-      font.pixelSize: 11
+      font.pixelSize: rad.fontPx(11)
     }
   }
 
   // 9. title pill
   Item {
     id: pill
-    readonly property var box: Geo.titlePill(card.rect, card.frame.displayed, Theme.byteLength(card.label))
+    readonly property var box: Geo.titlePill(card.rect, card.frame.displayed, Theme.byteLength(card.label), rad.expansion)
     readonly property real a: card.windowAlpha
     x: box.x - card.x
     y: box.y - card.y
@@ -168,23 +168,23 @@ Item {
       color: rad.accent(0.64 * pill.a)
     }
     Text {
-      x: 11; y: 6; width: 18
+      x: 11; anchors.verticalCenter: parent.verticalCenter; width: 18 * rad.expansion
       textFormat: Text.PlainText
       text: Theme.appGlyph(card.window ? card.window.appClass : "")
       color: rad.accent(1)
       opacity: pill.a * (card.selected ? 1 : 0.82)
       font.family: rad.font
-      font.pixelSize: 11
+      font.pixelSize: rad.fontPx(11)
     }
     Text {
-      x: 33; y: 6; width: Math.max(1, parent.width - 45)
+      x: 33 * rad.expansion; anchors.verticalCenter: parent.verticalCenter; width: Math.max(1, parent.width - 45 * rad.expansion)
       elide: Text.ElideRight
       textFormat: Text.PlainText
       text: card.label
       color: rad.fg(1)
       opacity: pill.a * (card.selected ? 1 : 0.76)
       font.family: rad.font
-      font.pixelSize: 11
+      font.pixelSize: rad.fontPx(11)
     }
   }
 }

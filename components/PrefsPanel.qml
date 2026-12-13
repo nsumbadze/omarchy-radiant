@@ -11,7 +11,7 @@ Item {
   property var radiant: null
   readonly property var rad: radiant || Stub.radiant
   readonly property var rows: rad.prefRows
-  readonly property var g: Geo.prefsPanel(width, height, rows.length)
+  readonly property var g: Geo.prefsPanel(width, height, rows.length, rad.expansion)
   readonly property real a: rad.openP
   readonly property var focusedRow: rad.prefsFocus < rows.length ? rows[rad.prefsFocus] : null
 
@@ -21,14 +21,26 @@ Item {
     return v === value
   }
 
-  function fits(text, width) {
-    return text
+  // Track motion in screen coordinates. Resizing the panel under a still
+  // pointer must not move keyboard focus to another preference.
+  HoverHandler { id: pointer }
+  readonly property point cursor: pointer.point.position
+  onCursorChanged: {
+    if (!visible || !pointer.hovered) return
+    for (var i = 0; i <= rows.length; i++) {
+      var r = i < rows.length ? g.rows[i] : g.app
+      if (i === rows.length && rad.layout !== "stage") break
+      if (cursor.x >= r.x && cursor.x < r.x + r.w && cursor.y >= r.y && cursor.y < r.y + r.h) {
+        rad.prefsFocus = i
+        break
+      }
+    }
   }
 
   readonly property string status: {
     var row = focusedRow
-    if (!row || (row.key !== "chrome" && row.key !== "shelf" && row.key !== "window_navigation")) return ""
-    var follows = rad.prefs[row.key] === "config"
+    if (!row || (row.key !== "font_percent" && row.key !== "chrome" && row.key !== "shelf" && row.key !== "window_navigation")) return ""
+    var follows = rad.prefs[row.key] === (row.key === "font_percent" ? "0" : "config")
     if (row.key === "chrome" && rad.eff.chrome === "native" && !rad.ch.desktop)
       return rad.t(follows ? "prefs.nativeUnavailableConfig" : "prefs.nativeUnavailableSaved")
     return rad.t(follows ? "prefs.followsConfig" : "prefs.overridesConfig")
@@ -57,7 +69,7 @@ Item {
     minimumPixelSize: 7
     textFormat: Text.PlainText
     font.family: rad.font
-    font.pixelSize: base
+    font.pixelSize: rad.fontPx(base)
   }
 
   Rectangle {
@@ -93,16 +105,16 @@ Item {
       textFormat: Text.PlainText
       text: prefs.status
       color: rad.fg(0.78)
-      font.family: rad.font; font.pixelSize: 9
+      font.family: rad.font; font.pixelSize: rad.fontPx(9)
     }
     Text {
       visible: prefs.chromeLine !== ""
-      x: 22; y: 26; width: panel.width - 76
+      x: 22; y: 26 * rad.expansion; width: panel.width - 76
       elide: Text.ElideRight
       textFormat: Text.PlainText
       text: prefs.chromeLine
       color: rad.accent(0.90)
-      font.family: rad.font; font.pixelSize: 9
+      font.family: rad.font; font.pixelSize: rad.fontPx(9)
     }
 
     // Close
@@ -117,7 +129,7 @@ Item {
         textFormat: Text.PlainText
         text: "X"
         color: closeMouse.containsMouse ? rad.accent(1) : rad.fg(0.72)
-        font.family: rad.font; font.pixelSize: 11
+        font.family: rad.font; font.pixelSize: rad.fontPx(11)
       }
       MouseArea { id: closeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rad.togglePrefs() }
     }
@@ -142,11 +154,6 @@ Item {
           color: row.focused ? rad.fg(0.08) : "transparent"
           border.width: row.focused ? 1 : 0
           border.color: rad.fg(0.25)
-        }
-        MouseArea {
-          anchors.fill: parent
-          hoverEnabled: true
-          onContainsMouseChanged: if (containsMouse) rad.prefsFocus = row.index
         }
         Label {
           x: 4; y: 0; boxW: prefs.g.labelW - 8; boxH: row.height
@@ -178,8 +185,7 @@ Item {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onContainsMouseChanged: if (containsMouse) rad.prefsFocus = row.index
-              onClicked: rad.setPref(row.modelData.key, opt.modelData)
+              onClicked: { rad.prefsFocus = row.index; rad.setPref(row.modelData.key, opt.modelData) }
             }
           }
         }
@@ -187,15 +193,15 @@ Item {
         // THEME: < [name + swatches] >
         Item {
           visible: !!row.modelData.theme
-          readonly property real areaW: Math.min(row.optW, 480)
+          readonly property real areaW: Math.min(row.optW, 480 * rad.expansion)
           x: row.width - areaW; y: 8 * row.s
           width: areaW; height: row.height - 16 * row.s
 
           Rectangle {
             width: 42; height: parent.height
             color: "transparent"; border.width: 1; border.color: rad.fg(0.36)
-            Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "<"; color: rad.fg(0.76); font.family: rad.font; font.pixelSize: 11 }
-            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onContainsMouseChanged: if (containsMouse) rad.prefsFocus = row.index; onClicked: rad.stepPref(row.index, -1) }
+            Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "<"; color: rad.fg(0.76); font.family: rad.font; font.pixelSize: rad.fontPx(11) }
+            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rad.stepPref(row.index, -1) }
           }
           Rectangle {
             x: 48; width: parent.width - 96; height: parent.height
@@ -213,7 +219,7 @@ Item {
                 return slug.toUpperCase()
               }
               color: row.focused ? rad.accent(1) : rad.fg(0.78)
-              font.family: rad.font; font.pixelSize: 11
+              font.family: rad.font; font.pixelSize: rad.fontPx(11)
             }
             Row {
               anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
@@ -222,13 +228,12 @@ Item {
               Rectangle { width: 14; height: 8; radius: 1; color: rad.q(rad.pal.foreground); opacity: 0.94 }
               Rectangle { width: 14; height: 8; radius: 1; color: rad.q(rad.pal.accent); opacity: 0.94 }
             }
-            MouseArea { anchors.fill: parent; hoverEnabled: true; onContainsMouseChanged: if (containsMouse) rad.prefsFocus = row.index }
           }
           Rectangle {
             x: parent.width - 42; width: 42; height: parent.height
             color: "transparent"; border.width: 1; border.color: rad.fg(0.36)
-            Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: ">"; color: rad.fg(0.76); font.family: rad.font; font.pixelSize: 11 }
-            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onContainsMouseChanged: if (containsMouse) rad.prefsFocus = row.index; onClicked: rad.stepPref(row.index, 1) }
+            Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: ">"; color: rad.fg(0.76); font.family: rad.font; font.pixelSize: rad.fontPx(11) }
+            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rad.stepPref(row.index, 1) }
           }
         }
       }
@@ -248,13 +253,12 @@ Item {
         textFormat: Text.PlainText
         text: rad.t("prefs.appWindows")
         color: parent.focused ? rad.accent(1) : rad.fg(0.72)
-        font.family: rad.font; font.pixelSize: 11
+        font.family: rad.font; font.pixelSize: rad.fontPx(11)
       }
       MouseArea {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onContainsMouseChanged: if (containsMouse) rad.prefsFocus = prefs.rows.length
         onClicked: rad.openApp()
       }
     }

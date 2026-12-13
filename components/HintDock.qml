@@ -31,10 +31,10 @@ Item {
     return list
   }
 
-  width: Math.min(frameW - 64, row.implicitWidth + 30)
-  height: 26
+  width: row.childrenRect.width + 30
+  height: row.implicitHeight + 12 * rad.expansion
   x: (frameW - width) / 2
-  y: frameH - 34 - 26 + (1 - progress) * 14
+  y: frameH - 34 - height + (1 - progress) * 14
   visible: dockAlpha > 0.001
 
   Rectangle {
@@ -57,9 +57,11 @@ Item {
     border.color: rad.accentLit(0.55 * 0.55 * dock.dockAlpha)
   }
 
-  Row {
+  Flow {
     id: row
-    anchors.centerIn: parent
+    x: 15
+    anchors.verticalCenter: parent.verticalCenter
+    width: Math.max(1, dock.frameW - 94)
     spacing: 15
     Repeater {
       model: dock.hints
@@ -71,14 +73,14 @@ Item {
           text: modelData.keys
           color: rad.accentLit(0.96 * dock.dockAlpha)
           font.family: rad.font
-          font.pixelSize: 11
+          font.pixelSize: rad.fontPx(11)
         }
         Text {
           textFormat: Text.PlainText
           text: modelData.action
           color: rad.fg(0.58 * dock.dockAlpha)
           font.family: rad.font
-          font.pixelSize: 11
+          font.pixelSize: rad.fontPx(11)
         }
       }
     }

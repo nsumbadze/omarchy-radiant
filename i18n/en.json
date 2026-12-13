@@ -26,6 +26,7 @@
   "prefs.row.shelf": "Workspace bar",
   "prefs.row.window_navigation": "Arrow-key behavior",
   "prefs.row.motion": "MOTION",
+  "prefs.row.font_percent": "Font size",
   "prefs.row.chrome": "Appearance",
   "prefs.row.native_theme": "THEME",
   "prefs.themeCurrent": "CURRENT",

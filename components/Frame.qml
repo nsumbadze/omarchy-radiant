@@ -45,7 +45,7 @@ Item {
   readonly property var stageList: !stageMode ? []
     : rad && rad.appFilter ? mine.filter(function(w) { return w.appClass === rad.appFilter })
     : windowsOn(previewWs)
-  readonly property var rects: Geo.arrange(arrangement, stageList, geo.stage, fw, fh)
+  readonly property var rects: Geo.arrange(arrangement, stageList, geo.stage, fw, fh, rad.expansion)
   readonly property var listOrder: {
     if (stageMode) return arrangement === "grouped" || arrangement === "uniform" ? Geo.byClass(stageList) : Geo.stageOrder(stageList)
     var ws = rad ? rad.sel.ws : -1
@@ -494,9 +494,9 @@ Item {
 
   Text {
     visible: fr.stageMode && fr.stageList.length === 0
-    x: fr.pushed.x + (fr.pushed.w - 180) / 2
-    y: fr.pushed.y + (fr.pushed.h - 24) / 2
-    width: 180; height: 24
+    x: fr.pushed.x + (fr.pushed.w - width) / 2
+    y: fr.pushed.y + (fr.pushed.h - height) / 2
+    width: 180 * rad.expansion; height: 24 * rad.expansion
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
     textFormat: Text.PlainText
@@ -504,7 +504,7 @@ Item {
     color: rad.fg(0.42)
     opacity: fr.contentAlpha * fr.pushP
     font.family: rad.font
-    font.pixelSize: 12
+    font.pixelSize: rad.fontPx(12)
   }
 
   // ---- Stage shelf
@@ -535,17 +535,17 @@ Item {
 
     Text {
       visible: fr.geo.overflowLeft
-      x: fr.geo.rail.x + 5; y: fr.geo.rail.y + fr.railOffset + fr.geo.rail.h / 2 - 10
+      x: fr.geo.rail.x + 5; y: fr.geo.rail.y + fr.railOffset + (fr.geo.rail.h - height) / 2
       textFormat: Text.PlainText; text: "‹"
       color: rad.fg(0.72); opacity: fr.railAlpha
-      font.family: rad.font; font.pixelSize: 18
+      font.family: rad.font; font.pixelSize: rad.fontPx(18)
     }
     Text {
       visible: fr.geo.overflowRight
-      x: fr.geo.rail.x + fr.geo.rail.w - 20; y: fr.geo.rail.y + fr.railOffset + fr.geo.rail.h / 2 - 10
+      x: fr.geo.rail.x + fr.geo.rail.w - 20; y: fr.geo.rail.y + fr.railOffset + (fr.geo.rail.h - height) / 2
       textFormat: Text.PlainText; text: "›"
       color: rad.fg(0.72); opacity: fr.railAlpha
-      font.family: rad.font; font.pixelSize: 18
+      font.family: rad.font; font.pixelSize: rad.fontPx(18)
     }
   }
 
@@ -560,7 +560,7 @@ Item {
     color: rad.accentLit(1)
     opacity: fr.contentAlpha * Theme.smoothstep((fr.openP - 0.08) / 0.72)
     font.family: rad.font
-    font.pixelSize: 18
+    font.pixelSize: rad.fontPx(18)
   }
 
   Repeater {
