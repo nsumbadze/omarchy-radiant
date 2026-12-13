@@ -11,6 +11,7 @@ import "lib/Expose.js" as Expose
 import "lib/Geometry.js" as Geo
 import "lib/Theme.js" as Theme
 import "lib/Prefs.js" as Prefs
+import "lib/Shortcut.js" as Shortcut
 
 // Radiant: hypr-radiant (https://github.com/nsumbadze/hypr-radiant) as an
 // Omarchy shell overlay. Same layouts (Stage, Wall, Carousel, Ribbon), the
@@ -787,9 +788,41 @@ Item {
       + (root.effects ? "true" : "false") + ', ignore_alpha = 0.3 }) end')
   }
   onEffectsChanged: if (root.shown && root.ruleEffects !== root.effects) applyLayerRule()
+  // Register directly with the shell so a keypress needs no IPC client.
+  GlobalShortcut {
+    appid: "omarchy-radiant"
+    name: "toggle"
+    description: "Radiant overview"
+    onPressed: if (root.shell) root.shell.toggle(root.pluginId, "{}")
+  }
+
+  property bool configReady: false
+  readonly property bool shortcutEnabled: configReady && config.shortcut_enabled === 1
+  onShortcutEnabledChanged: syncShortcut()
+  function syncShortcut() {
+    if (root.shortcutEnabled) shortcutProbe.running = true
+    else root.dispatch(Shortcut.binding(""))
+  }
+  Process {
+    id: shortcutProbe
+    command: ["hyprctl", "-j", "binds"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        if (!root.shortcutEnabled) return
+        var key = Shortcut.choose(text)
+        if (key) root.dispatch(Shortcut.binding(key))
+      }
+    }
+  }
+  Component.onDestruction: if (root.shortcutEnabled) root.dispatch(Shortcut.binding(""))
   Connections {
     target: Hyprland
-    function onRawEvent(event) { if (event.name === "configreloaded") root.ruleApplied = false }
+    function onRawEvent(event) {
+      if (event.name !== "configreloaded") return
+      root.ruleApplied = false
+      if (root.shortcutEnabled) root.syncShortcut()
+    }
   }
 
   // ------------------------------------------------------------ settings io
@@ -838,8 +871,8 @@ Item {
     path: root.configDir + "/shell.conf"
     watchChanges: true
     printErrors: false
-    onLoaded: root.config = Prefs.parseConfig(text())
-    onLoadFailed: root.config = Prefs.parseConfig("")
+    onLoaded: { root.config = Prefs.parseConfig(text()); root.configReady = true }
+    onLoadFailed: { root.config = Prefs.parseConfig(""); root.configReady = true }
     onFileChanged: reload()
   }
 

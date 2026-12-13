@@ -56,11 +56,18 @@ build, and Hyprland updates don't break it.
 omarchy plugin add https://github.com/nsumbadze/omarchy-radiant.git --enable
 ```
 
-Bind it in `~/.config/hypr/bindings.lua`. Super + A is Omarchy's Select all
-by default; this takes it over, so pick another key if you use that:
+Tap **left Super** to toggle Radiant. It triggers on release so you can
+still use Super with other keys. If left Super is already bound on its own,
+Radiant tries **Super + R**. If both are taken, it leaves them alone.
+The shortcut is registered when the plugin is enabled and after Hyprland
+reloads. It doesn't edit your bindings file.
+
+For a custom shortcut, set `shortcut_enabled = 0` in
+`~/.config/hypr-radiant/shell.conf` and bind a free key in
+`~/.config/hypr/bindings.lua`. For example:
 
 ```lua
-o.rebind("SUPER + A", "Radiant", { panel = "io.github.nsumbadze.radiant" })
+o.bind("SUPER + ALT + A", "Radiant", { panel = "io.github.nsumbadze.radiant" })
 ```
 
 Three-finger swipe up, in `~/.config/hypr/hyprland.lua` (Omarchy uses that
@@ -145,6 +152,7 @@ What the compositor plugin read from `plugin:radiant:*` goes in
 | `shelf` | `auto` | workspace bar: `auto`, `always`, `hidden` |
 | `window_navigation` | `list` | arrows: `list` or `spatial` |
 | `shelf_navigation` | `occupied` | `all` includes empty workspaces and "+ New" |
+| `shortcut_enabled` | `1` | automatic left Super tap or Super + R shortcut, 0 disables it |
 | `vim_keys` | `0` | h j k l |
 | `tab_cycles_windows` | `0` | Tab moves between windows, Ctrl+Tab changes arrangement |
 | `font_family` | `JetBrainsMono Nerd Font` | |
