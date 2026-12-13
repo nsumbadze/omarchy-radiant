@@ -50,6 +50,8 @@ Item {
   readonly property var ent: Theme.entrance(motion)
   readonly property var ch: Theme.chrome(eff.chrome, config.rounding, config.border_size, config.effects, desktopChrome)
   readonly property bool effects: ch.effects
+  readonly property real expansion: Math.max(1, eff.fontScale)
+  function fontPx(base) { return Math.max(1, Math.round(base * eff.fontScale)) }
   readonly property string font: config.font_family || "JetBrainsMono Nerd Font"
   readonly property bool vim: config.vim_keys === 1
   readonly property bool tabCycles: config.tab_cycles_windows === 1

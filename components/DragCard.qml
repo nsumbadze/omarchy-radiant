@@ -73,25 +73,25 @@ Item {
   // Chip with the app's glyph and name.
   Rectangle {
     visible: drag.width >= 140
-    x: 10; y: drag.height - 32 + 6 * (1 - drag.lift); width: drag.width - 20; height: 24
+    x: 10; y: drag.height - 8 - height + 6 * (1 - drag.lift); width: drag.width - 20; height: 24 * rad.expansion
     radius: rad.radius(8)
     color: rad.surf(0.08, 0.86 * drag.lift, 0.16)
     Text {
-      x: 9; y: 5
+      x: 9; anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: Theme.appGlyph(drag.window ? drag.window.appClass : "")
       color: rad.accent(drag.lift)
       font.family: rad.font
-      font.pixelSize: 11
+      font.pixelSize: rad.fontPx(11)
     }
     Text {
-      x: 30; y: 5; width: parent.width - 40
+      x: 30 * rad.expansion; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 10
       elide: Text.ElideRight
       textFormat: Text.PlainText
       text: Theme.windowLabel(drag.window)
       color: rad.fg(0.86 * drag.lift)
       font.family: rad.font
-      font.pixelSize: 11
+      font.pixelSize: rad.fontPx(11)
     }
   }
 }

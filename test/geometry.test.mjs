@@ -142,7 +142,7 @@ test("preferences round-trip and fall back", () => {
   assert.equal(c.font_family, "JetBrainsMono Nerd Font")
   const e = P.effective(P.parsePrefs(""), c)
   assert.equal(e.layout, "ribbon")
-  assert.equal(P.visibleRows("ribbon").length, 5)
+  assert.equal(P.visibleRows("ribbon").length, 6)
   assert.equal(P.step(P.ROWS[0], "config", 1, "ribbon"), "stage")
 })
 
@@ -175,4 +175,42 @@ test("default shortcut respects existing Super bindings and can be disabled", ()
   assert.match(S.binding("R"), /hl.bind\("SUPER \+ R"/)
   assert.doesNotMatch(S.binding(""), /hl\.(un)?bind\(/)
   assert.equal(S.binding('A"); unexpected()'), S.binding(""))
+})
+
+test("font size presets share hypr-radiant percentages and Config follows fractional scales", () => {
+  const config = P.parseConfig("font_scale = 1.15")
+  for (const layout of ["stage", "carousel", "ribbon", "workspace_wall"]) {
+    const row = P.visibleRows(layout).find(r => r.key === "font_percent")
+    assert.deepEqual(row.values, ["0", "75", "100", "125", "150", "175", "200"])
+    assert.equal(P.step(row, "200", 1), "0")
+    assert.equal(P.step(row, "0", -1), "200")
+    for (const percent of row.values) {
+      const prefs = P.parsePrefs(P.mergePrefs("motion = snap\n", { font_percent: percent }))
+      assert.equal(prefs.font_percent, percent)
+      assert.equal(P.effective(prefs, config).fontScale, Number(percent) / 100 || 1.15)
+      assert.deepEqual(P.parsePrefs(P.serializePrefs(prefs)), prefs)
+    }
+  }
+  for (const invalid of ["", "config", "110", "1.5", "300", "-100"])
+    assert.equal(P.parsePrefs("font_percent = " + invalid).font_percent, "0")
+  for (const [input, expected] of [["", 1], ["Infinity", 1], ["-1", 0.75], ["2.4", 2]])
+    assert.equal(P.parseConfig("font_scale = " + input).font_scale, expected)
+})
+
+test("scaled panels fit each screen and keep controls separate", () => {
+  for (const [w, h] of [[800, 480], [1280, 720], [1920, 1080], [2560, 1440]]) {
+    for (const scale of [0.75, 1, 1.15, 1.5, 2]) {
+      const p = G.prefsPanel(w, h, 8, scale)
+      assert.ok(p.panel.w <= w - 56 && p.panel.h <= h - 56)
+      assert.ok(p.rows.every((r, i) => r.h > 0 && !overlaps(r, p.rows[i + 1] || p.app)))
+      assert.ok(p.app.y + p.app.h <= p.panel.y + p.panel.h)
+      const s = G.searchPanel(w, h, 20, scale)
+      assert.ok(s.capacity >= 1 && s.panel.w <= w - 48)
+      assert.ok(s.resultsY + s.capacity * s.rowH + (s.capacity - 1) * s.rowGap <= s.panel.y + s.panel.h)
+    }
+  }
+  const bounds = { x: 0, y: 0, w: 640, h: 400 }
+  const pill = G.titlePill(bounds, bounds, 150, 2)
+  assert.equal(pill.h, 52)
+  assert.ok(pill.x + pill.w <= bounds.w && pill.y + pill.h <= bounds.h)
 })

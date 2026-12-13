@@ -51,7 +51,7 @@ Item {
   readonly property int round: blade ? rad.radius(2) : (layout === "ribbon" && focused) ? rad.radius(8) : compact ? rad.radius(14) : rad.radius(18)
   readonly property real cardAlpha: frame.contentAlpha * ce * (blade ? 0.62 : thumbnail ? 0.80 : 1)
   readonly property real detail: cardAlpha * Theme.smoothstep((frame.openP - 0.08) / 0.72)
-  readonly property real headerH: layout === "ribbon" ? 0 : compact ? 26 : focused ? Math.max(40, Math.min(52, 0.105 * box.h)) : Math.max(30, Math.min(38, 0.18 * box.h))
+  readonly property real headerH: layout === "ribbon" ? 0 : Math.max(rad.fontPx(compact ? 11 : 14) + 12, compact ? 26 : focused ? Math.max(40, Math.min(52, 0.105 * box.h)) : Math.max(30, Math.min(38, 0.18 * box.h)))
   readonly property var winRects: frame.tileWindows(ws, box)
 
   x: box.x
@@ -133,7 +133,7 @@ Item {
   }
   Text {
     visible: tile.headerH > 0
-    x: tile.compact ? 10 : 15; y: tile.compact ? 7 : 9
+    x: tile.compact ? 10 : 15; y: (tile.headerH - height) / 2
     width: tile.width - x - 10
     elide: Text.ElideRight
     textFormat: Text.PlainText
@@ -143,7 +143,7 @@ Item {
     color: tile.focused || tile.owns ? rad.accentLit(1) : rad.fg(1)
     opacity: tile.detail * (tile.focused ? 1 : tile.owns ? 0.96 : 0.82)
     font.family: rad.font
-    font.pixelSize: tile.compact ? 11 : 14
+    font.pixelSize: rad.fontPx(tile.compact ? 11 : 14)
   }
 
   // Empty: crosshair, and CREATE on the create card.
@@ -162,7 +162,7 @@ Item {
       text: rad.t("tile.create")
       color: rad.accentLit(0.88 * tile.detail)
       font.family: rad.font
-      font.pixelSize: 9
+      font.pixelSize: rad.fontPx(9)
     }
   }
 
@@ -222,7 +222,7 @@ Item {
         x: win.kind === 0 ? 0 : win.kind === 1 ? 5 : 7
         y: x
         width: win.kind === 0 ? win.width : win.width - 2 * x
-        height: win.kind === 2 ? win.height - 28 - 10 : (win.kind === 0 ? win.height : win.height - 2 * x)
+        height: win.kind === 2 ? win.height - 28 * rad.expansion - 10 : (win.kind === 0 ? win.height : win.height - 2 * x)
         radius: win.kind === 0 ? rad.radius(1) : rad.radius(12)
         color: rad.surf(0.08, (win.kind === 0 ? 0.90 : 0.92) * win.a)
         Preview {
@@ -236,26 +236,26 @@ Item {
       }
       Text {
         visible: win.kind === 2
-        x: 11; y: win.height - 20
+        x: 11; y: win.height - 20 * rad.expansion
         textFormat: Text.PlainText
         text: Theme.appGlyph(win.modelData.appClass)
         color: rad.accent(1)
         opacity: tile.detail * (win.selected ? 1 : 0.70)
         font.family: rad.font
-        font.pixelSize: 11
+        font.pixelSize: rad.fontPx(11)
       }
       Text {
         visible: win.kind >= 2
-        x: win.kind === 2 ? 32 : tile.compact ? 8 : 12
-        y: win.kind === 2 ? win.height - 21 : tile.compact ? 5 : 8
-        width: Math.max(1, win.kind === 2 ? win.width - 43 : win.width - (tile.compact ? 16 : 20))
+        x: win.kind === 2 ? 32 * rad.expansion : tile.compact ? 8 : 12
+        y: win.kind === 2 ? win.height - 21 * rad.expansion : tile.compact ? 5 : 8
+        width: Math.max(1, win.width - x - 10)
         elide: Text.ElideRight
         textFormat: Text.PlainText
         text: Theme.windowLabel(win.modelData)
         color: rad.fg(1)
         opacity: tile.detail * (win.selected ? 1 : win.kind === 2 ? 0.78 : 0.76)
         font.family: rad.font
-        font.pixelSize: tile.compact && win.kind === 3 ? 9 : 12
+        font.pixelSize: rad.fontPx(tile.compact && win.kind === 3 ? 9 : 12)
       }
 
       // Selected
@@ -309,7 +309,8 @@ Item {
     }
     Item {
       visible: tile.width > 142 && tile.height > 96
-      x: (tile.width - 118) / 2; y: tile.height - 36 + 10 * (1 - tile.drop); width: 118; height: 24
+      x: (tile.width - width) / 2; y: tile.height - height - 12 + 10 * (1 - tile.drop)
+      width: Math.min(tile.width - 16, 118 * rad.expansion); height: 24 * rad.expansion
       Rectangle { visible: rad.effects; x: 2; y: 3; width: parent.width; height: parent.height; radius: rad.radius(10); color: rad.shadow(0.50 * tile.drop) }
       Rectangle {
         anchors.fill: parent
@@ -321,11 +322,12 @@ Item {
       Text {
         anchors.centerIn: parent
         textFormat: Text.PlainText
+        width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit
         text: tile.isCreate ? rad.t("drop.new") : rad.t("drop.move")
         color: rad.accentLit(1)
         opacity: tile.drop
         font.family: rad.font
-        font.pixelSize: 9
+        font.pixelSize: rad.fontPx(9)
       }
     }
   }

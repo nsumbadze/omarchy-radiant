@@ -17,7 +17,7 @@ build, and Hyprland updates don't break it.
 - **App Exposé**: every window of one app, across workspaces.
 - **Find**: apps, windows and workspaces as you type.
 - **Preferences** (Ctrl+,): layout, arrangement, workspace bar, arrow keys,
-  motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), appearance and
+  motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance and
   theme. Saved as you change them.
 
 ## Layouts
@@ -133,6 +133,11 @@ same file the compositor plugin uses, so your choices carry over. Only the
 changed line is rewritten; other lines and comments stay. The folder is made
 the first time you change something.
 
+Choose **Font size** in preferences (Ctrl+,) to resize overview text from
+75% to 200% in 25% steps. The selection is shared with hypr-radiant as
+`font_percent`. Choose **Config** (saved as `0`) for a custom size, such as
+`font_scale = 1.15` in `shell.conf` for 115%.
+
 Workspaces follow Omarchy's per-monitor blocks: each monitor shows its own ten,
 numbered 1–10 as on the bar.
 
@@ -161,6 +166,7 @@ What the compositor plugin read from `plugin:radiant:*` goes in
 | `shortcut_enabled` | `1` | automatic left Super tap or Super + R shortcut, 0 disables it |
 | `vim_keys` | `0` | h j k l |
 | `tab_cycles_windows` | `0` | Tab moves between windows, Ctrl+Tab changes arrangement |
+| `font_scale` | `1.0` | text multiplier from 0.75 to 2.0 when Font size is Config |
 | `font_family` | `JetBrainsMono Nerd Font` | |
 
 Colours come from the Omarchy theme (background, foreground, accent), or the
