@@ -88,7 +88,7 @@ Item {
   property bool opened: false
   property bool closing: false
   property bool shown: false
-  property bool armed: false
+  readonly property bool armed: opened && settledData
 
   property var windows: []
   property var workspaces: []
@@ -171,10 +171,9 @@ Item {
     }
     closeTimer.stop()
     root.closing = false
+    root.settledData = false
     root.opened = true
-    root.shown = true
-    root.armed = false
-    armTimer.restart()
+    later.stop()
     root.searching = false
     root.query = ""
     root.prefsOpen = false
@@ -188,12 +187,9 @@ Item {
     root.arrangement = root.prefs.window_view || "spatial"
     root.appFilter = ""
     root.pendingPayload = payload
-    root.settledData = false
     openT.set(0)
     root.loadSettings()
     if (!root.ruleApplied || root.ruleEffects !== root.effects) root.applyLayerRule()
-    if (root.cached && !later.running && !readProc.running)
-      root.loaded(root.cached.clients, root.cached.spaces, root.cached.monitors)
     reader.start()
   }
 
@@ -224,6 +220,7 @@ Item {
 
   // Closed: drop the windows so no previews stay around.
   function release() {
+    later.stop()
     root.windows = []
     root.dragKey = ""
     root.dragSource = null
@@ -240,12 +237,6 @@ Item {
   Timer {
     id: closeTimer
     onTriggered: { root.closing = false; root.shown = false; root.release() }
-  }
-
-  Timer {
-    id: armTimer
-    interval: 220
-    onTriggered: root.armed = true
   }
 
   // All three reads are in.
@@ -272,7 +263,7 @@ Item {
     root.workspaces = Expose.parseWorkspaces(workspacesJson)
     root.windows = Expose.parseClients(clientsJson)
     root.settledData = true
-    if (first) root.begin()
+    if (first) { root.begin(); root.shown = true }
     else root.keepSelection()
     if (root.closeVerify) root.verifyClose()
   }
@@ -648,6 +639,7 @@ Item {
       Qt.callLater(function() { root.replayAll(root.dur); root.keepSelection() })
     }
     if (key === "native_theme") root.loadTheme()
+    if (key === "chrome" && root.eff.chrome === "native") desktopProc.running = true
     if (key === "shelf" && root.layout === "stage") {
       var name = root.sel.monitor || root.focusedMonitor
       if (root.shelfMode === "always") root.setShelf(name, true, false)
@@ -672,7 +664,7 @@ Item {
 
   function handleKey(event) {
     event.accepted = true
-    if (!root.armed || !root.opened) return
+    if (!root.armed || (event.modifiers & (Qt.MetaModifier | Qt.AltModifier))) return
     var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
     var shift = (event.modifiers & Qt.ShiftModifier) !== 0
     var key = Util.readingKey ? Util.readingKey(event) : event.key
@@ -732,34 +724,39 @@ Item {
 
   // ------------------------------------------------------------------ data
 
-  // The last read, kept fresh while closed, so opening draws at once.
-  property var cached: null
-
-  // One hyprctl call for all three answers: clients, workspaces, monitors.
+  // Take one fresh snapshot per open. A snapshot from the last open can
+  // select the wrong workspace and rebuilding every delegate flashes previews.
   QtObject {
     id: reader
-    function start() { if (!readProc.running) readProc.running = true }
+    property bool pending: false
+    function start() {
+      if (!root.opened) return
+      if (readProc.running) { pending = true; return }
+      pending = false
+      readProc.running = true
+    }
   }
 
   Process {
     id: readProc
     command: ["hyprctl", "-j", "--batch", "clients; workspaces; monitors"]
     stdout: StdioCollector {
+      waitForEnd: true
       onStreamFinished: {
+        if (!root.opened) return
+        if (reader.pending) { Qt.callLater(reader.start); return }
         var parts = text.split(/\]\s*\n\s*\[/)
         if (parts.length !== 3) {
           console.warn("radiant: unexpected hyprctl output")
-          // Opened with nothing to show: close rather than sit there empty.
-          if (root.shown && !root.settledData) root.closeNow()
+          if (!root.settledData) root.closeNow()
           return
         }
-        root.cached = { clients: parts[0] + "]", spaces: "[" + parts[1] + "]", monitors: "[" + parts[2] }
-        if (root.shown) root.loaded(root.cached.clients, root.cached.spaces, root.cached.monitors)
+        root.loaded(parts[0] + "]", "[" + parts[1] + "]", "[" + parts[2])
       }
     }
   }
 
-  Timer { id: later; interval: root.shown ? 160 : 60; onTriggered: root.refresh() }
+  Timer { id: later; interval: 60; onTriggered: root.refresh() }
 
   readonly property var refreshEvents: ({
     closewindow: true, openwindow: true, movewindowv2: true, createworkspacev2: true, destroyworkspacev2: true,
@@ -771,8 +768,7 @@ Item {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (!root.refreshEvents[name]) return
-      // Closed: nothing. Opening reads afresh (showing the last read first).
-      if (!root.shown) return
+      if (!root.opened) return
       if (name === "workspacev2" || name === "focusedmonv2" || name === "changefloatingmode" || name === "fullscreen") return
       later.restart()
     }
@@ -791,7 +787,6 @@ Item {
       + (root.effects ? "true" : "false") + ', ignore_alpha = 0.3 }) end')
   }
   onEffectsChanged: if (root.shown && root.ruleEffects !== root.effects) applyLayerRule()
-  Component.onCompleted: reader.start()
   Connections {
     target: Hyprland
     function onRawEvent(event) { if (event.name === "configreloaded") root.ruleApplied = false }
@@ -802,7 +797,7 @@ Item {
   function loadSettings() {
     prefsFile.reload()
     configFile.reload()
-    desktopProc.running = true
+    if (root.eff.chrome === "native") desktopProc.running = true
     root.loadTheme()
   }
 
