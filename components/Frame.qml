@@ -82,6 +82,15 @@ Item {
     return r
   }
 
+  // A window's drawn rect in any layout (its card, or its slot in a tile).
+  function windowRect(key) {
+    var w = rad.windowByKey(key)
+    if (!w) return null
+    if (stageMode) return cardRect(w, 0)
+    var card = tileBase(w.workspace)
+    return card ? (tileWindows(w.workspace, card)[key] || null) : null
+  }
+
   function shelfCardRect(i) {
     var c = geo.cards[i]
     if (!c) return null
@@ -317,7 +326,7 @@ Item {
   }
 
   function onPointer(x, y, pressed) {
-    if (!rad.armed || !rad.opened) return
+    if (!rad.armed || !rad.opened || rad.quickKey) return
     if (!(rad.searching && hasSelection) && !(rad.prefsOpen && hasSelection)) {
       if (stageMode) {
         var band = y <= geo.rail.y + geo.rail.h + 20
@@ -359,7 +368,7 @@ Item {
   function startDrag(x, y) {
     var w = rad.windowByKey(pressTarget.key)
     if (!w) return
-    var src = stageMode ? cardRect(w, 0) : (tileWindows(w.workspace, tileBase(w.workspace))[w.key] || null)
+    var src = windowRect(w.key)
     if (!src) return
     dragging = true
     pressT.go(0, Math.round(0.22 * rad.dur))
@@ -644,6 +653,14 @@ Item {
     frameH: fr.fh
     progress: dockT.value
     z: 40
+  }
+
+  // ---- Quick Look
+  QuickLook {
+    anchors.fill: parent
+    radiant: fr.rad
+    frame: fr
+    z: 45
   }
 
   // ---- Search

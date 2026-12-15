@@ -129,6 +129,13 @@ Item {
   property var dropTarget: null
   property var settle: null
 
+  // Quick Look: the window shown enlarged, where it grew from, on which
+  // monitor; quickOpen is false while it shrinks back.
+  property string quickKey: ""
+  property string quickMonitor: ""
+  property var quickFrom: null
+  property bool quickOpen: false
+
   // A window animating out after its close button.
   property string closingKey: ""
   property double blockActivationUntil: 0
@@ -147,6 +154,7 @@ Item {
   Tween { id: dropT; motion: root.motion }
   Tween { id: closeT; motion: root.motion }
   Tween { id: settleT; motion: root.motion }
+  Tween { id: quickT; motion: root.motion }
   readonly property var liftTweenRef: liftT
   readonly property var dropTweenRef: dropT
   readonly property var settleTweenRef: settleT
@@ -156,6 +164,7 @@ Item {
   readonly property real dropP: dropT.value
   readonly property real closeP: closeT.value
   readonly property real settleP: settleT.value
+  readonly property real quickP: quickT.value
 
   // ------------------------------------------------------------ lifecycle
 
@@ -184,6 +193,7 @@ Item {
     root.dropTarget = null
     root.settle = null
     root.closingKey = ""
+    root.dropQuickLook()
     root.shelfOn = ({})
     root.shelfByKeys = ({})
     root.returnWindow = ({})
@@ -230,6 +240,7 @@ Item {
     liftT.set(0)
     root.settle = null
     root.closingKey = ""
+    root.dropQuickLook()
   }
 
   function toggle() {
@@ -296,6 +307,7 @@ Item {
 
   // After a re-read: keep the selection if it still exists.
   function keepSelection() {
+    if (root.quickKey && !root.windowByKey(root.quickKey)) root.dropQuickLook()
     if (root.sel.kind === "window" && !root.windowByKey(root.sel.key)) {
       var f = root.frameFor(root.sel.monitor)
       var list = f ? f.stageList : []
@@ -548,6 +560,44 @@ Item {
     root.keepSelection()
   }
 
+  // ----------------------------------------------------------- quick look
+
+  function startQuickLook() {
+    if (root.sel.kind !== "window" || root.dragKey || root.closingKey) return
+    var f = root.frameFor(root.sel.monitor)
+    var r = f ? f.windowRect(root.sel.key) : null
+    if (!r) return
+    quickEnd.stop()
+    if (root.quickKey !== root.sel.key) {
+      root.quickKey = root.sel.key
+      root.quickMonitor = f.monitorName
+      root.quickFrom = r
+      quickT.set(0)
+    }
+    root.quickOpen = true
+    quickT.go(1, root.dur)
+  }
+
+  // Back into its card, quicker than it came out.
+  function endQuickLook() {
+    if (!root.quickKey || !root.quickOpen) return
+    root.quickOpen = false
+    var ms = Math.round(0.67 * root.dur)
+    quickT.go(0, ms)
+    quickEnd.interval = Math.max(1, ms)
+    quickEnd.restart()
+  }
+
+  function dropQuickLook() {
+    quickEnd.stop()
+    quickT.set(0)
+    root.quickOpen = false
+    root.quickKey = ""
+    root.quickFrom = null
+  }
+
+  Timer { id: quickEnd; onTriggered: if (!root.quickOpen) root.dropQuickLook() }
+
   // --------------------------------------------------------------- moving
 
   function cycleWindow(step) {
@@ -586,6 +636,7 @@ Item {
 
   function startSearch(text) {
     if (root.prefsOpen) return
+    root.endQuickLook()
     root.beforeSearch = root.sel
     root.searching = true
     root.query = (text || "").slice(0, 64)
@@ -610,6 +661,7 @@ Item {
 
   function togglePrefs() {
     if (root.searching) return
+    root.endQuickLook()
     root.prefsOpen = !root.prefsOpen
     if (root.prefsOpen) {
       root.prefsFocus = 0
@@ -725,6 +777,12 @@ Item {
       }
       return
     }
+
+    if (root.quickOpen) {
+      if (event.key === Qt.Key_Escape || (event.key === Qt.Key_Space && !ctrl)) { root.endQuickLook(); return }
+      if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) root.endQuickLook()
+    }
+    if (event.key === Qt.Key_Space && !ctrl) { root.startQuickLook(); return }
 
     if (event.key === Qt.Key_Escape) { root.closeNow(); return }
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

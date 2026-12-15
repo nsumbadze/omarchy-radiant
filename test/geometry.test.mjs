@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs"
 const load = (file, names) => new Function(
   readFileSync(new URL("../lib/" + file, import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") +
   "\nreturn {" + names.join(",") + "}")()
-const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing"])
+const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing", "quickLook"])
 const T = load("Theme.js", ["rgba", "surface", "curve", "duration", "appGlyph", "appLabel", "parseColorsToml", "chrome", "themeName"])
 const P = load("Prefs.js", ["parsePrefs", "serializePrefs", "mergePrefs", "parseConfig", "effective", "visibleRows", "step", "ROWS"])
 
@@ -213,4 +213,15 @@ test("scaled panels fit each screen and keep controls separate", () => {
   const pill = G.titlePill(bounds, bounds, 150, 2)
   assert.equal(pill.h, 52)
   assert.ok(pill.x + pill.w <= bounds.w && pill.y + pill.h <= bounds.h)
+})
+
+test("quick look enlarges inside the screen, keeps the aspect, never past real size", () => {
+  const big = G.quickLook({ w: 2536, h: 1390 }, 2560, 1440, 1)
+  assert.ok(big.x >= 0 && big.y >= 0 && big.x + big.w <= 2560 && big.y + big.h + 38 <= 1440)
+  assert.ok(near(big.w / big.h, 2536 / 1390, 0.01))
+  assert.ok(near(big.x + big.w / 2, 1280))
+  const small = G.quickLook({ w: 400, h: 300 }, 2560, 1440, 1)
+  assert.deepEqual([small.w, small.h], [400, 300])
+  const tall = G.quickLook({ w: 800, h: 4000 }, 1920, 1080, 2)
+  assert.ok(tall.h <= 1080 - 2 * 64.8 - 76 + 0.01 && near(tall.w / tall.h, 0.2, 0.001))
 })

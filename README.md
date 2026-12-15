@@ -15,6 +15,7 @@ build, and Hyprland updates don't break it.
   arrangement: Spatial, Grouped (by app) and Deck (one big, the rest beside it).
 - **Wall**, **Carousel** and **Ribbon**: other ways to lay out workspaces.
 - **App Exposé**: every window of one app, across workspaces.
+- **Quick Look** (Space): the selected window, enlarged and live.
 - **Find**: apps, windows and workspaces as you type.
 - **Preferences** (Ctrl+,): layout, arrangement, workspace bar, arrow keys,
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance and
@@ -98,6 +99,7 @@ Needs Omarchy 4 (Quattro).
 | ← → | previous / next workspace |
 | ↑ ↓ | previous / next window; up from the first goes to the workspace |
 | Enter, click | go to the window or workspace |
+| Space | Quick Look: enlarge the selected window in place; click it to go there, Space or Esc puts it back |
 | 1–9 | go to that workspace of the focused monitor (as Super + 1–9) |
 | Tab | next arrangement (Spatial, Grouped, Deck); with `tab_cycles_windows`, next window, and Ctrl+Tab changes arrangement |
 | / or start typing | find (with `vim_keys`, only /: h, j, k, l move) |
