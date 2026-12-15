@@ -71,7 +71,7 @@ Item {
     radius: card.r
     window: card.window
     opacity: card.windowAlpha
-    live: rad.shown && (card.selected || card.hovered)
+    live: rad.shown && (rad.liveAll || card.selected || card.hovered)
   }
 
   // 6. glass top highlight

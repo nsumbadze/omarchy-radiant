@@ -10,7 +10,8 @@ build, and Hyprland updates don't break it.
 ![Stage](docs/stage.gif)
 
 - **Stage**: the workspace's windows spread out over a blurred desktop (the
-  selected or hovered one updates live, the rest show a still),
+  selected or hovered one updates live, the rest show a still, unless
+  **Live previews** is set to All),
   with the workspace bar sliding down from the top edge. Tab switches the
   arrangement: Spatial, Grouped (by app) and Deck (one big, the rest beside it).
 - **Wall**, **Carousel** and **Ribbon**: other ways to lay out workspaces.
@@ -21,7 +22,7 @@ build, and Hyprland updates don't break it.
 - **Find**: apps, windows and workspaces as you type.
 - **Preferences** (Ctrl+,): layout, arrangement, windows shown, workspace bar, arrow keys,
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance,
-  hot corner and theme. Saved as you change them.
+  live previews, hot corner and theme. Saved as you change them.
 
 ## Layouts
 
@@ -164,6 +165,7 @@ Its keys, all optional:
 | `motion` | `config` | `snap`, `glitch`, `lightcycle`, `silk`, `reduced`, `off` |
 | `font_percent` | `0` | `75` to `200` in steps of 25; `0` uses `font_scale` |
 | `chrome` | `config` | `radiant`, `native`, `flat` |
+| `live_previews` | `selected` | `selected`: only the selected or hovered window streams live; `all`: every window card does, which costs more |
 | `hot_corner` | `off` | `top_left`, `top_right`, `bottom_left`, `bottom_right` |
 | `native_theme` | `auto` | an Omarchy theme's name |
 

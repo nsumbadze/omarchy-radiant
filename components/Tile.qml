@@ -230,8 +230,9 @@ Item {
           radius: parent.radius
           window: win.modelData
           opacity: win.kind === 0 ? 0.82 * win.a : win.a
-          // Only the large card and the selected window stay live.
-          live: rad.shown && (tile.focused || win.selected)
+          // Only the large card and the selected window stay live, unless
+          // Live previews is All.
+          live: rad.shown && (rad.liveAll || tile.focused || win.selected)
         }
       }
       Text {

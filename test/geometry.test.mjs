@@ -142,7 +142,7 @@ test("preferences round-trip and fall back", () => {
   assert.equal(c.font_family, "JetBrainsMono Nerd Font")
   const e = P.effective(P.parsePrefs(""), c)
   assert.equal(e.layout, "ribbon")
-  assert.equal(P.visibleRows("ribbon").length, 7)
+  assert.equal(P.visibleRows("ribbon").length, 8)
   assert.equal(P.step(P.ROWS[0], "config", 1, "ribbon"), "stage")
 })
 
@@ -253,5 +253,12 @@ test("window scope is a strict preference, this workspace by default", () => {
   assert.equal(P.parsePrefs("window_scope = all").window_scope, "all")
   assert.equal(P.parsePrefs("window_scope = config").window_scope, "workspace")
   assert.equal(P.effective(P.parsePrefs("window_scope = all"), P.parseConfig("")).scope, "all")
-  assert.equal(P.visibleRows("stage").length, 10)
+  assert.equal(P.visibleRows("stage").length, 11)
+})
+
+test("live previews stay on the selected card unless set to all", () => {
+  assert.equal(P.parsePrefs("").live_previews, "selected")
+  assert.equal(P.parsePrefs("live_previews = all").live_previews, "all")
+  assert.equal(P.parsePrefs("live_previews = config").live_previews, "selected")
+  assert.equal(P.mergePrefs("motion = snap\n", { live_previews: "all" }), "motion = snap\nlive_previews = all\n")
 })

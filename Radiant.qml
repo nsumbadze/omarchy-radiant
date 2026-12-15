@@ -58,6 +58,8 @@ Item {
   readonly property bool vim: config.vim_keys === 1
   readonly property bool tabCycles: config.tab_cycles_windows === 1
   readonly property string labelKey: config.label_key
+  // Every window card streams live, not only the selected or hovered one.
+  readonly property bool liveAll: prefs.live_previews === "all"
   readonly property string shelfMode: eff.shelf
   readonly property bool spatialNav: eff.navigation === "spatial"
   property var desktopChrome: null
