@@ -25,6 +25,7 @@ Item {
     } else if (rad.layout === "stage") {
       list.push({ keys: "tab", action: rad.t("hint.appsSpatial") })
     }
+    if (rad.layout === "stage") list.push({ keys: "`", action: rad.scope === "all" ? rad.t("hint.thisWorkspace") : rad.t("hint.allWorkspaces") })
     list.push({ keys: "space", action: rad.t("hint.quickLook") })
     list.push({ keys: rad.labelKey, action: rad.t("hint.labels") })
     list.push({ keys: "↵", action: rad.t("hint.open") })

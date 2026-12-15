@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs"
 const load = (file, names) => new Function(
   readFileSync(new URL("../lib/" + file, import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") +
   "\nreturn {" + names.join(",") + "}")()
-const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing", "quickLook"])
+const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing", "quickLook", "byWorkspace", "workspaceGroups"])
 const T = load("Theme.js", ["rgba", "surface", "curve", "duration", "appGlyph", "appLabel", "parseColorsToml", "chrome", "themeName"])
 const P = load("Prefs.js", ["parsePrefs", "serializePrefs", "mergePrefs", "parseConfig", "effective", "visibleRows", "step", "ROWS"])
 
@@ -224,4 +224,34 @@ test("quick look enlarges inside the screen, keeps the aspect, never past real s
   assert.deepEqual([small.w, small.h], [400, 300])
   const tall = G.quickLook({ w: 800, h: 4000 }, 1920, 1080, 2)
   assert.ok(tall.h <= 1080 - 2 * 64.8 - 76 + 0.01 && near(tall.w / tall.h, 0.2, 0.001))
+})
+
+test("all workspaces: one group per workspace in shelf order, windows inside their own cell", () => {
+  const stage = { x: 72, y: 280, w: 2416, h: 1060 }
+  const win = (key, workspace, x = 0, y = 0) => ({ key, workspace, x, y, w: 1200, h: 800, stableId: key })
+  const list = [win("g", 3), win("b2", 12, 900), win("b1", 12, 0), win("a", 11), win("c", 14)]
+  // Monitor two owns 11-20; workspace 3 is a guest from an unplugged monitor.
+  const order = [11, 12, 13, 14, 3]
+  assert.deepEqual(G.byWorkspace(list, order).map(w => w.key), ["a", "b1", "b2", "c", "g"])
+  const out = G.workspaceGroups(list, stage, 2560, 1, order)
+  assert.deepEqual(out.cells.map(c => c.ws), [11, 12, 14, 3])
+  const inside = (r, c) => r.x >= c.x - 0.01 && r.y >= c.y - 0.01 && r.x + r.w <= c.x + c.w + 0.01 && r.y + r.h <= c.y + c.h + 0.01
+  for (const w of list) {
+    const r = out.rects[w.key]
+    const cell = out.cells.find(c => c.ws === w.workspace)
+    assert.ok(r && inside(r, cell.rect) && inside(cell.rect, stage))
+    // Below the header, with room for the title pill underneath.
+    assert.ok(r.y >= cell.header.y + cell.header.h && r.y + r.h + 34 <= cell.rect.y + cell.rect.h + 0.01)
+  }
+  const rects = Object.values(out.rects)
+  assert.ok(rects.every((a, i) => rects.every((b, j) => i === j || !overlaps(a, b))))
+  assert.deepEqual(G.workspaceGroups([], stage, 2560, 1, order), { rects: {}, cells: [] })
+})
+
+test("window scope is a strict preference, this workspace by default", () => {
+  assert.equal(P.parsePrefs("").window_scope, "workspace")
+  assert.equal(P.parsePrefs("window_scope = all").window_scope, "all")
+  assert.equal(P.parsePrefs("window_scope = config").window_scope, "workspace")
+  assert.equal(P.effective(P.parsePrefs("window_scope = all"), P.parseConfig("")).scope, "all")
+  assert.equal(P.visibleRows("stage").length, 9)
 })

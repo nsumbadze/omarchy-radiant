@@ -15,10 +15,11 @@ build, and Hyprland updates don't break it.
   arrangement: Spatial, Grouped (by app) and Deck (one big, the rest beside it).
 - **Wall**, **Carousel** and **Ribbon**: other ways to lay out workspaces.
 - **App Exposé**: every window of one app, across workspaces.
+- **All workspaces** (\`): every window on the monitor, grouped by workspace.
 - **Quick Look** (Space): the selected window, enlarged and live.
 - **Jump labels** (;): a letter on every window; type it to go there.
 - **Find**: apps, windows and workspaces as you type.
-- **Preferences** (Ctrl+,): layout, arrangement, workspace bar, arrow keys,
+- **Preferences** (Ctrl+,): layout, arrangement, windows shown, workspace bar, arrow keys,
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance and
   theme. Saved as you change them.
 
@@ -104,6 +105,7 @@ Needs Omarchy 4 (Quattro).
 | 1–9 | go to that workspace of the focused monitor (as Super + 1–9) |
 | ; | jump labels: a letter on every window card, on every monitor; type it to go to that window. Esc or ; again hides them. With `vim_keys`, labels skip h j k l. `label_key` changes the key |
 | Tab | next arrangement (Spatial, Grouped, Deck); with `tab_cycles_windows`, next window, and Ctrl+Tab changes arrangement |
+| \` | Stage: every window on the monitor, grouped by workspace, or back to this workspace. Tab also goes back |
 | / or start typing | find (with `vim_keys`, only /: h, j, k, l move) |
 | Ctrl+, | preferences |
 | Esc | leave find or preferences, then close |
@@ -128,6 +130,7 @@ omarchy-shell shell summon io.github.nsumbadze.radiant '{"app": true}'          
 omarchy-shell shell summon io.github.nsumbadze.radiant '{"preferences": true}'
 omarchy-shell shell summon io.github.nsumbadze.radiant '{"find": true}'         # or '{"find": "text"}'
 omarchy-shell shell summon io.github.nsumbadze.radiant '{"shelf": "toggle"}'    # show, hide, toggle
+omarchy-shell shell summon io.github.nsumbadze.radiant '{"scope": "all"}'       # all workspaces; "workspace" for this one
 ```
 
 ## Settings
@@ -141,6 +144,20 @@ Choose **Font size** in preferences (Ctrl+,) to resize overview text from
 75% to 200% in 25% steps. The selection is shared with hypr-radiant as
 `font_percent`. Choose **Config** (saved as `0`) for a custom size, such as
 `font_scale = 1.15` in `shell.conf` for 115%.
+
+Its keys, all optional:
+
+| Key | Default | |
+| --- | --- | --- |
+| `workspace_view` | `config` | `stage`, `workspace_wall`, `carousel`, `ribbon`; `config` uses `layout` |
+| `window_view` | `spatial` | Stage arrangement: `spatial`, `grouped`, `deck` |
+| `window_scope` | `workspace` | Stage on open: `workspace` (the current one) or `all` (every window on the monitor, grouped by workspace) |
+| `shelf` | `config` | `auto`, `always`, `hidden` |
+| `window_navigation` | `config` | `list`, `spatial` |
+| `motion` | `config` | `snap`, `glitch`, `lightcycle`, `silk`, `reduced`, `off` |
+| `font_percent` | `0` | `75` to `200` in steps of 25; `0` uses `font_scale` |
+| `chrome` | `config` | `radiant`, `native`, `flat` |
+| `native_theme` | `auto` | an Omarchy theme's name |
 
 Workspaces follow Omarchy's per-monitor blocks: each monitor shows its own ten,
 numbered 1–10 as on the bar.

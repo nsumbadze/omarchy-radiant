@@ -29,6 +29,7 @@ import "lib/Labels.js" as Labels
 //   {"app": true}            App Exposé for the focused window's app
 //   {"preferences": true}    open with the preferences panel
 //   {"shelf": "toggle"}      show / hide / toggle the workspace bar
+//   {"scope": "all"}         every window on the monitor ("workspace": this one)
 Item {
   id: root
 
@@ -112,6 +113,9 @@ Item {
   property var returnWindow: ({})
   property string arrangement: "spatial"
   property string appFilter: ""
+  // "workspace": the previewed workspace's windows; "all": every window on
+  // the monitor, grouped by workspace (Stage only).
+  property string scope: "workspace"
 
   property bool searching: false
   property string query: ""
@@ -188,6 +192,7 @@ Item {
       if (payload.app) root.openApp()
       if (payload.preferences) root.togglePrefs()
       if (payload.shelf) root.shelfCommand(String(payload.shelf))
+      if (payload.scope) root.setScope(String(payload.scope))
       if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
       return
     }
@@ -210,6 +215,7 @@ Item {
     root.returnWindow = ({})
     root.arrangement = root.prefs.window_view || "spatial"
     root.appFilter = ""
+    root.scope = root.eff.scope
     root.pendingPayload = payload
     openT.set(0)
     root.loadSettings()
@@ -313,6 +319,7 @@ Item {
     if (payload.app) root.openApp()
     if (payload.preferences) root.togglePrefs()
     if (payload.shelf) root.shelfCommand(String(payload.shelf))
+    if (payload.scope === "all" || payload.scope === "workspace") root.scope = payload.scope
     if (payload.find !== undefined && payload.find !== false) root.startSearch(typeof payload.find === "string" ? payload.find : "")
     Qt.callLater(function() { if (root.opened) root.focusKeys() })
   }
@@ -371,8 +378,9 @@ Item {
     var same = root.sel.monitor === target.monitor && root.sel.kind === target.kind && root.sel.ws === target.ws && root.sel.key === (target.key || "")
     root.sel = { monitor: target.monitor, kind: target.kind, ws: target.ws, key: target.key || "" }
     if (!same) selT.replay()
-    // Stage, Carousel and Ribbon follow the selection's workspace.
-    if (root.layout !== "workspace_wall" && target.ws > 0 && !root.appFilter) root.preview(target.monitor, target.ws)
+    // Stage, Carousel and Ribbon follow the selection's workspace; App Exposé
+    // and All workspaces already show every workspace.
+    if (root.layout !== "workspace_wall" && target.ws > 0 && !root.appFilter && !(root.layout === "stage" && root.scope === "all")) root.preview(target.monitor, target.ws)
   }
 
   function preview(monitorName, ws) {
@@ -562,10 +570,12 @@ Item {
     }
   }
 
-  // Tab: Spatial -> Grouped -> Deck -> Spatial; App Exposé -> Spatial.
+  // Tab: Spatial -> Grouped -> Deck -> Spatial; App Exposé -> Spatial;
+  // All workspaces -> this workspace.
   function cycleArrangement() {
     if (root.layout !== "stage") return
     if (root.appFilter) { root.appFilter = ""; root.arrangement = "spatial" }
+    else if (root.scope === "all") { root.setScope("workspace"); return }
     else root.arrangement = root.arrangement === "spatial" ? "grouped" : root.arrangement === "grouped" ? "deck" : "spatial"
     root.replayAll(root.dur)
     selT.replay()
@@ -654,6 +664,24 @@ Item {
       return
     }
     if (r.any) root.labelPrefix += letter
+  }
+
+  // ` and {"scope": ...}: every window on the monitor, or this workspace's.
+  function setScope(value) {
+    if (root.layout !== "stage" || (value !== "all" && value !== "workspace")) return
+    if (root.scope === value && !root.appFilter) return
+    root.appFilter = ""
+    root.scope = value
+    // Back to the workspace the selection is on.
+    if (value === "workspace" && root.sel.ws > 0) {
+      var p = {}
+      for (var k in root.previews) p[k] = root.previews[k]
+      p[root.sel.monitor] = root.sel.ws
+      root.previews = p
+    }
+    root.replayAll(root.dur)
+    selT.replay()
+    root.keepSelection()
   }
 
   // --------------------------------------------------------------- moving
@@ -748,6 +776,7 @@ Item {
     p[key] = value
     root.prefs = p
     root.writePrefs(key, value)
+    if (key === "window_scope") Qt.callLater(function() { root.setScope(value) })
     if (key === "workspace_view" || key === "window_view" || key === "motion") {
       root.arrangement = p.window_view || "spatial"
       root.appFilter = ""
@@ -851,6 +880,7 @@ Item {
       if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) root.endQuickLook()
     }
     if (event.key === Qt.Key_Space && !ctrl) { root.startQuickLook(); return }
+    if (!ctrl && text === "`") { root.setScope(root.scope === "all" ? "workspace" : "all"); return }
 
     if (event.key === Qt.Key_Escape) { root.closeNow(); return }
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

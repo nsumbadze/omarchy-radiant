@@ -1,5 +1,6 @@
 {
   "stage.empty": "Empty workspace",
+  "stage.noWindows": "No windows",
   "shelf.new": "New",
   "wall.title": "WORKSPACES",
   "tile.create": "CREATE",
@@ -13,6 +14,8 @@
   "hint.open": "open",
   "hint.quickLook": "quick look",
   "hint.labels": "jump",
+  "hint.allWorkspaces": "all workspaces",
+  "hint.thisWorkspace": "this workspace",
   "hint.find": "find",
   "hint.settings": "settings",
   "search.placeholder": "apps, windows, workspaces",
@@ -25,6 +28,7 @@
   "search.footer": "↑↓ select · Enter open · Esc clear",
   "prefs.row.workspace_view": "WORKSPACE",
   "prefs.row.window_view": "WINDOWS",
+  "prefs.row.window_scope": "Show windows",
   "prefs.row.shelf": "Workspace bar",
   "prefs.row.window_navigation": "Arrow-key behavior",
   "prefs.row.motion": "MOTION",

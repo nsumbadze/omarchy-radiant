@@ -41,13 +41,18 @@ Item {
   // ------------------------------------------------------------- Stage
 
   readonly property var geo: Geo.stageFrame(fw, fh, ids.length, Math.max(0, ids.indexOf(previewWs)))
-  readonly property string arrangement: rad && rad.appFilter ? "uniform" : (rad ? rad.arrangement : "spatial")
+  // All workspaces: every window on this monitor, grouped by workspace.
+  readonly property bool allScope: !!rad && rad.scope === "all" && !rad.appFilter
+  readonly property string arrangement: rad && rad.appFilter ? "uniform" : allScope ? "workspaces" : (rad ? rad.arrangement : "spatial")
   readonly property var stageList: !stageMode ? []
     : rad && rad.appFilter ? mine.filter(function(w) { return w.appClass === rad.appFilter })
+    : allScope ? mine
     : windowsOn(previewWs)
-  readonly property var rects: Geo.arrange(arrangement, stageList, geo.stage, fw, fh, rad.expansion)
+  readonly property var groups: arrangement === "workspaces" ? Geo.workspaceGroups(stageList, geo.stage, fw, rad.expansion, ids) : null
+  readonly property var rects: groups ? groups.rects : Geo.arrange(arrangement, stageList, geo.stage, fw, fh, rad.expansion)
   readonly property var listOrder: {
-    if (stageMode) return arrangement === "grouped" || arrangement === "uniform" ? Geo.byClass(stageList) : Geo.stageOrder(stageList)
+    if (stageMode) return arrangement === "grouped" || arrangement === "uniform" ? Geo.byClass(stageList)
+      : arrangement === "workspaces" ? Geo.byWorkspace(stageList, ids) : Geo.stageOrder(stageList)
     var ws = rad ? rad.sel.ws : -1
     return windowsOn(ws).sort(function(a, b) { return String(a.stableId) < String(b.stableId) ? -1 : 1 })
   }
@@ -521,6 +526,36 @@ Item {
     }
   }
 
+  // ---- All workspaces: a header over each workspace's group
+  Repeater {
+    model: fr.groups ? fr.groups.cells : []
+    Item {
+      id: group
+      required property var modelData
+      readonly property var r: fr.show(modelData.header)
+      readonly property bool current: modelData.ws === fr.active
+      readonly property bool owns: fr.hasSelection && rad.sel.ws === modelData.ws
+      x: r.x; y: r.y; width: r.w; height: r.h
+      opacity: fr.contentAlpha * fr.pushP
+      Text {
+        x: 4; anchors.verticalCenter: parent.verticalCenter
+        width: parent.width - 8
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        // Its slot in this monitor's ten, as on the bar; a visitor keeps its number.
+        readonly property int shown: Geo.blockOf(group.modelData.ws) === fr.block ? Geo.slotOf(group.modelData.ws) : group.modelData.ws
+        text: (shown < 10 ? "0" : "") + shown
+        color: group.current || group.owns ? rad.accentLit(1) : rad.fg(0.82)
+        font.family: rad.font
+        font.pixelSize: rad.fontPx(13)
+      }
+      Rectangle {
+        x: 4; y: parent.height - 3; width: parent.width - 8; height: 1
+        color: group.current || group.owns ? rad.accent(0.42) : rad.fg(0.10)
+      }
+    }
+  }
+
   Text {
     visible: fr.stageMode && fr.stageList.length === 0
     x: fr.pushed.x + (fr.pushed.w - width) / 2
@@ -529,7 +564,7 @@ Item {
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
     textFormat: Text.PlainText
-    text: rad.t("stage.empty")
+    text: fr.allScope ? rad.t("stage.noWindows") : rad.t("stage.empty")
     color: rad.fg(0.42)
     opacity: fr.contentAlpha * fr.pushP
     font.family: rad.font
