@@ -91,6 +91,26 @@ Item {
     return card ? (tileWindows(w.workspace, card)[key] || null) : null
   }
 
+  // The window cards on this monitor, for jump labels: { key, rect }. A
+  // Ribbon blade shows one window, and only that one gets a label.
+  function labelItems() {
+    var out = []
+    if (stageMode) {
+      for (var i = 0; i < stageList.length; i++) out.push({ key: stageList[i].key, rect: rects[stageList[i].key] || null })
+      return out
+    }
+    for (var n = 0; n < ids.length; n++) {
+      var id = ids[n]
+      var card = tileBase(id)
+      if (!card) continue
+      var inside = tileWindows(id, card)
+      var list = windowsOn(id).sort(function(a, b) { return String(a.stableId) < String(b.stableId) ? -1 : 1 })
+      if (layout === "ribbon" && id !== tileLayout.hero) list = list.slice(0, 1)
+      for (var j = 0; j < list.length; j++) out.push({ key: list[j].key, rect: inside[list[j].key] || card })
+    }
+    return out
+  }
+
   function shelfCardRect(i) {
     var c = geo.cards[i]
     if (!c) return null

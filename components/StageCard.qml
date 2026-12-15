@@ -140,7 +140,15 @@ Item {
     }
   }
 
-  // 9. title pill
+  // 9. jump label
+  LabelBadge {
+    anchors.centerIn: parent
+    radiant: card.radiant
+    label: card.window ? (rad.labels[card.window.key] || "") : ""
+    z: 3
+  }
+
+  // 10. title pill
   Item {
     id: pill
     readonly property var box: Geo.titlePill(card.rect, card.frame.displayed, Theme.byteLength(card.label), rad.expansion)

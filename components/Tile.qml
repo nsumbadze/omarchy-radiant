@@ -279,6 +279,11 @@ Item {
         color: rad.accentLit(1)
         alpha: win.a
       }
+      LabelBadge {
+        anchors.centerIn: parent
+        radiant: tile.radiant
+        label: rad.labels[win.modelData.key] || ""
+      }
     }
   }
 

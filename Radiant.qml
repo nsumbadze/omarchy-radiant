@@ -12,6 +12,7 @@ import "lib/Geometry.js" as Geo
 import "lib/Theme.js" as Theme
 import "lib/Prefs.js" as Prefs
 import "lib/Shortcut.js" as Shortcut
+import "lib/Labels.js" as Labels
 
 // Radiant: hypr-radiant (https://github.com/nsumbadze/hypr-radiant) as an
 // Omarchy shell overlay. Same layouts (Stage, Wall, Carousel, Ribbon), the
@@ -55,6 +56,7 @@ Item {
   readonly property string font: config.font_family || "JetBrainsMono Nerd Font"
   readonly property bool vim: config.vim_keys === 1
   readonly property bool tabCycles: config.tab_cycles_windows === 1
+  readonly property string labelKey: config.label_key
   readonly property string shelfMode: eff.shelf
   readonly property bool spatialNav: eff.navigation === "spatial"
   property var desktopChrome: null
@@ -136,6 +138,12 @@ Item {
   property var quickFrom: null
   property bool quickOpen: false
 
+  // Jump labels: { window key: letters }, kept while they fade out, and what
+  // has been typed so far.
+  property bool labeling: false
+  property var labels: ({})
+  property string labelPrefix: ""
+
   // A window animating out after its close button.
   property string closingKey: ""
   property double blockActivationUntil: 0
@@ -155,6 +163,7 @@ Item {
   Tween { id: closeT; motion: root.motion }
   Tween { id: settleT; motion: root.motion }
   Tween { id: quickT; motion: root.motion }
+  Tween { id: labelT; motion: root.motion }
   readonly property var liftTweenRef: liftT
   readonly property var dropTweenRef: dropT
   readonly property var settleTweenRef: settleT
@@ -165,6 +174,7 @@ Item {
   readonly property real closeP: closeT.value
   readonly property real settleP: settleT.value
   readonly property real quickP: quickT.value
+  readonly property real labelP: labelT.value
 
   // ------------------------------------------------------------ lifecycle
 
@@ -194,6 +204,7 @@ Item {
     root.settle = null
     root.closingKey = ""
     root.dropQuickLook()
+    root.dropLabels()
     root.shelfOn = ({})
     root.shelfByKeys = ({})
     root.returnWindow = ({})
@@ -241,6 +252,7 @@ Item {
     root.settle = null
     root.closingKey = ""
     root.dropQuickLook()
+    root.dropLabels()
   }
 
   function toggle() {
@@ -598,6 +610,52 @@ Item {
 
   Timer { id: quickEnd; onTriggered: if (!root.quickOpen) root.dropQuickLook() }
 
+  // --------------------------------------------------------- jump labels
+
+  // A label on every window card: the focused monitor's first, each in
+  // reading order.
+  function startLabels() {
+    root.endQuickLook()
+    var names = Object.keys(root.frameMap).sort(function(a, b) {
+      if (a === root.focusedMonitor || b === root.focusedMonitor) return a === root.focusedMonitor ? -1 : 1
+      var ma = root.monitorByName(a), mb = root.monitorByName(b)
+      return (ma ? ma.x : 0) - (mb ? mb.x : 0) || (ma ? ma.y : 0) - (mb ? mb.y : 0)
+    })
+    var keys = []
+    for (var i = 0; i < names.length; i++) keys = keys.concat(Labels.readingOrder(root.frameMap[names[i]].labelItems()))
+    if (!keys.length) return
+    root.labels = Labels.assign(keys, root.vim)
+    root.labelPrefix = ""
+    root.labeling = true
+    labelT.go(1, Math.round(0.6 * root.dur))
+  }
+
+  function endLabels() {
+    if (!root.labeling) return
+    root.labeling = false
+    root.labelPrefix = ""
+    labelT.go(0, Math.round(0.4 * root.dur))
+  }
+
+  function dropLabels() {
+    labelT.set(0)
+    root.labeling = false
+    root.labelPrefix = ""
+    root.labels = ({})
+  }
+
+  // A letter: a whole label goes to its window; a letter no label continues
+  // with is ignored.
+  function typeLabel(letter) {
+    var r = Labels.resolve(root.labels, root.labelPrefix + letter)
+    if (r.key) {
+      var w = root.windowByKey(r.key)
+      if (w) root.activate({ monitor: root.sel.monitor, kind: "window", ws: w.workspace, key: w.key })
+      return
+    }
+    if (r.any) root.labelPrefix += letter
+  }
+
   // --------------------------------------------------------------- moving
 
   function cycleWindow(step) {
@@ -637,6 +695,7 @@ Item {
   function startSearch(text) {
     if (root.prefsOpen) return
     root.endQuickLook()
+    root.endLabels()
     root.beforeSearch = root.sel
     root.searching = true
     root.query = (text || "").slice(0, 64)
@@ -662,6 +721,7 @@ Item {
   function togglePrefs() {
     if (root.searching) return
     root.endQuickLook()
+    root.endLabels()
     root.prefsOpen = !root.prefsOpen
     if (root.prefsOpen) {
       root.prefsFocus = 0
@@ -777,6 +837,14 @@ Item {
       }
       return
     }
+
+    if (root.labeling) {
+      if (event.key === Qt.Key_Escape || (!ctrl && text === root.labelKey)) root.endLabels()
+      else if (event.key === Qt.Key_Backspace) root.labelPrefix = root.labelPrefix.slice(0, -1)
+      else if (!ctrl && /^[a-z]$/i.test(text)) root.typeLabel(text.toLowerCase())
+      return
+    }
+    if (!ctrl && text === root.labelKey) { root.startLabels(); return }
 
     if (root.quickOpen) {
       if (event.key === Qt.Key_Escape || (event.key === Qt.Key_Space && !ctrl)) { root.endQuickLook(); return }

@@ -16,6 +16,7 @@ build, and Hyprland updates don't break it.
 - **Wall**, **Carousel** and **Ribbon**: other ways to lay out workspaces.
 - **App Exposé**: every window of one app, across workspaces.
 - **Quick Look** (Space): the selected window, enlarged and live.
+- **Jump labels** (;): a letter on every window; type it to go there.
 - **Find**: apps, windows and workspaces as you type.
 - **Preferences** (Ctrl+,): layout, arrangement, workspace bar, arrow keys,
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance and
@@ -101,6 +102,7 @@ Needs Omarchy 4 (Quattro).
 | Enter, click | go to the window or workspace |
 | Space | Quick Look: enlarge the selected window in place; click it to go there, Space or Esc puts it back |
 | 1–9 | go to that workspace of the focused monitor (as Super + 1–9) |
+| ; | jump labels: a letter on every window card, on every monitor; type it to go to that window. Esc or ; again hides them. With `vim_keys`, labels skip h j k l. `label_key` changes the key |
 | Tab | next arrangement (Spatial, Grouped, Deck); with `tab_cycles_windows`, next window, and Ctrl+Tab changes arrangement |
 | / or start typing | find (with `vim_keys`, only /: h, j, k, l move) |
 | Ctrl+, | preferences |
@@ -168,6 +170,7 @@ What the compositor plugin read from `plugin:radiant:*` goes in
 | `shortcut_enabled` | `1` | automatic left Super tap or Super + R shortcut, 0 disables it |
 | `vim_keys` | `0` | h j k l |
 | `tab_cycles_windows` | `0` | Tab moves between windows, Ctrl+Tab changes arrangement |
+| `label_key` | `;` | jump labels key: one of `; ' , . [ ] \ - =` |
 | `font_scale` | `1.0` | text multiplier from 0.75 to 2.0 when Font size is Config |
 | `font_family` | `JetBrainsMono Nerd Font` | |
 
@@ -178,7 +181,7 @@ theme picked in preferences. With animations off in Hyprland
 ## Development
 
 ```sh
-node --test test/     # layouts, shelf slots, navigation, panels, colours, prefs, dispatch
+node --test test/     # layouts, shelf slots, navigation, panels, colours, prefs, dispatch, jump labels
 omarchy plugin validate .
 ```
 

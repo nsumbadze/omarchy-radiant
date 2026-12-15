@@ -26,6 +26,7 @@ Item {
       list.push({ keys: "tab", action: rad.t("hint.appsSpatial") })
     }
     list.push({ keys: "space", action: rad.t("hint.quickLook") })
+    list.push({ keys: rad.labelKey, action: rad.t("hint.labels") })
     list.push({ keys: "↵", action: rad.t("hint.open") })
     list.push({ keys: "/", action: rad.t("hint.find") })
     list.push({ keys: "ctrl+,", action: rad.t("hint.settings") })
