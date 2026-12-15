@@ -273,25 +273,8 @@ Item {
 
   // All three reads are in.
   function loaded(clientsJson, workspacesJson, monitorsJson) {
-    var mons = []
-    try { mons = JSON.parse(monitorsJson) } catch (e) { mons = [] }
-    var list = []
-    for (var i = 0; i < mons.length && i < 16; i++) {
-      var m = mons[i]
-      if (!m || m.disabled) continue
-      var scale = Number(m.scale) || 1
-      var turned = (Number(m.transform) || 0) % 2 === 1
-      list.push({
-        id: Number(m.id), name: String(m.name),
-        x: Number(m.x) || 0, y: Number(m.y) || 0,
-        w: Math.round((turned ? m.height : m.width) / scale),
-        h: Math.round((turned ? m.width : m.height) / scale),
-        active: m.activeWorkspace ? Number(m.activeWorkspace.id) : -1,
-        focused: !!m.focused
-      })
-    }
     var first = !root.settledData
-    root.monitors = list
+    root.monitors = Expose.parseMonitors(monitorsJson)
     root.workspaces = Expose.parseWorkspaces(workspacesJson)
     root.windows = Expose.parseClients(clientsJson)
     root.settledData = true
@@ -1107,6 +1090,13 @@ Item {
           .sort(function(a, b) { return a.name < b.name ? -1 : 1 })
       }
     }
+  }
+
+  // Hot corner (preferences, off by default).
+  HotCorner {
+    corner: root.prefs.hot_corner
+    blocked: root.opened || root.shown || root.closing
+    onFired: if (root.shell) root.shell.summon(root.pluginId, "{}")
   }
 
   // --------------------------------------------------------------- windows

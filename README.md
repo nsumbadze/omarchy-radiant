@@ -20,8 +20,8 @@ build, and Hyprland updates don't break it.
 - **Jump labels** (;): a letter on every window; type it to go there.
 - **Find**: apps, windows and workspaces as you type.
 - **Preferences** (Ctrl+,): layout, arrangement, windows shown, workspace bar, arrow keys,
-  motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance and
-  theme. Saved as you change them.
+  motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance,
+  hot corner and theme. Saved as you change them.
 
 ## Layouts
 
@@ -85,6 +85,13 @@ end })
 
 The swipe opens it; unlike the compositor plugin, the overview doesn't follow
 your fingers.
+
+**Hot corner**: off by default. Pick a corner under **Hot corner** in
+preferences (Ctrl+,), and resting the pointer there for 150 ms opens Radiant.
+It doesn't fire while a fullscreen window has focus. Each monitor gets a 2 px
+transparent window in that corner, which steps aside as soon as the pointer
+enters, so clicks still reach the bar or window underneath. It comes back once
+the pointer has moved away.
 
 Remove:
 
@@ -157,6 +164,7 @@ Its keys, all optional:
 | `motion` | `config` | `snap`, `glitch`, `lightcycle`, `silk`, `reduced`, `off` |
 | `font_percent` | `0` | `75` to `200` in steps of 25; `0` uses `font_scale` |
 | `chrome` | `config` | `radiant`, `native`, `flat` |
+| `hot_corner` | `off` | `top_left`, `top_right`, `bottom_left`, `bottom_right` |
 | `native_theme` | `auto` | an Omarchy theme's name |
 
 Workspaces follow Omarchy's per-monitor blocks: each monitor shows its own ten,
@@ -165,7 +173,9 @@ numbered 1–10 as on the bar.
 For the blurred backdrop, Radiant adds a Hyprland layer rule for its own
 overlay (`omarchy-radiant`) when it first opens, and again after a config
 reload. It is set at runtime only; nothing is written to your Hyprland config.
-While closed, Radiant runs nothing in the background.
+While closed, Radiant runs nothing in the background, except the hot corner
+when it is on: its corner windows, and a check of the pointer after it enters
+one.
 
 What the compositor plugin read from `plugin:radiant:*` goes in
 `~/.config/hypr-radiant/shell.conf` (`key = value`, all optional):
@@ -198,7 +208,7 @@ theme picked in preferences. With animations off in Hyprland
 ## Development
 
 ```sh
-node --test test/     # layouts, shelf slots, navigation, panels, colours, prefs, dispatch, jump labels
+node --test test/     # layouts, shelf slots, navigation, panels, colours, prefs, dispatch, jump labels, hot corner
 omarchy plugin validate .
 ```
 

@@ -142,7 +142,7 @@ test("preferences round-trip and fall back", () => {
   assert.equal(c.font_family, "JetBrainsMono Nerd Font")
   const e = P.effective(P.parsePrefs(""), c)
   assert.equal(e.layout, "ribbon")
-  assert.equal(P.visibleRows("ribbon").length, 6)
+  assert.equal(P.visibleRows("ribbon").length, 7)
   assert.equal(P.step(P.ROWS[0], "config", 1, "ribbon"), "stage")
 })
 
@@ -200,7 +200,7 @@ test("font size presets share hypr-radiant percentages and Config follows fracti
 test("scaled panels fit each screen and keep controls separate", () => {
   for (const [w, h] of [[800, 480], [1280, 720], [1920, 1080], [2560, 1440]]) {
     for (const scale of [0.75, 1, 1.15, 1.5, 2]) {
-      const p = G.prefsPanel(w, h, 8, scale)
+      const p = G.prefsPanel(w, h, P.visibleRows("stage").length, scale)
       assert.ok(p.panel.w <= w - 56 && p.panel.h <= h - 56)
       assert.ok(p.rows.every((r, i) => r.h > 0 && !overlaps(r, p.rows[i + 1] || p.app)))
       assert.ok(p.app.y + p.app.h <= p.panel.y + p.panel.h)
@@ -253,5 +253,5 @@ test("window scope is a strict preference, this workspace by default", () => {
   assert.equal(P.parsePrefs("window_scope = all").window_scope, "all")
   assert.equal(P.parsePrefs("window_scope = config").window_scope, "workspace")
   assert.equal(P.effective(P.parsePrefs("window_scope = all"), P.parseConfig("")).scope, "all")
-  assert.equal(P.visibleRows("stage").length, 9)
+  assert.equal(P.visibleRows("stage").length, 10)
 })
