@@ -62,3 +62,10 @@ test("slot focus uses Omarchy's per-monitor command, checked", () => {
   const named = E.suggestions([], [{ id: 13, name: "13", monitor: "HDMI-A-2" }], "")
   assert.equal(named.find(r => r.kind === "workspace").label, "Workspace 3")
 })
+
+test("search by local slot keeps the monitor and global dispatch target", () => {
+  const [result] = E.suggestions([], [{ id: 20, name: "20", monitor: "HDMI-A-1" }], "10")
+  assert.equal(result.label, "Workspace 10")
+  assert.equal(result.monitor, "HDMI-A-1")
+  assert.equal(result.workspace, 20)
+})

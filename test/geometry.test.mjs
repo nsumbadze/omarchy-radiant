@@ -6,12 +6,20 @@ import { readFileSync } from "node:fs"
 const load = (file, names) => new Function(
   readFileSync(new URL("../lib/" + file, import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") +
   "\nreturn {" + names.join(",") + "}")()
-const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing", "quickLook", "byWorkspace", "workspaceGroups"])
+const G = load("Geometry.js", ["shelfIds", "sequenceIds", "wallIds", "blockOf", "slotOf", "workspaceLabel", "stageFrame", "arrange", "remap", "titlePill", "closeSpot", "wall", "wallWindows", "carousel", "ribbon", "searchPanel", "prefsPanel", "nearest", "spatialMove", "dragCard", "landing", "quickLook", "byWorkspace", "workspaceGroups"])
 const T = load("Theme.js", ["rgba", "surface", "curve", "duration", "appGlyph", "appLabel", "parseColorsToml", "chrome", "themeName"])
 const P = load("Prefs.js", ["parsePrefs", "serializePrefs", "mergePrefs", "parseConfig", "effective", "visibleRows", "step", "ROWS"])
 
 const overlaps = (a, b) => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01
 const near = (a, b, e = 0.1) => Math.abs(a - b) < e
+
+test("lid changes preserve slot labels even while monitor ownership changes", () => {
+  const ids = [15, 16, 17, 18, 19, 20]
+  for (const block of [1, 0, 1]) {
+    assert.deepEqual(ids.map(id => G.workspaceLabel(id, block, ids)), ["05", "06", "07", "08", "09", "10"])
+  }
+  assert.notEqual(G.workspaceLabel(5, 0, [5, 15]), G.workspaceLabel(15, 0, [5, 15]))
+})
 
 test("one monitor: gaps filled, a create slot after the highest", () => {
   const ws = [{ id: 1, monitor: "DP-1" }, { id: 4, monitor: "DP-1" }]
