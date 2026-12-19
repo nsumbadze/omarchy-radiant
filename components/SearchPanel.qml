@@ -114,7 +114,7 @@ Item {
         Text {
           x: 18; y: 25 * search.e; width: 58 * search.e - x - 2; elide: Text.ElideRight
           textFormat: Text.PlainText
-          text: row.modelData.kind === "workspace" ? "#" + row.modelData.workspace : Theme.appGlyph(row.modelData.window ? row.modelData.window.appClass : "")
+          text: row.modelData.kind === "workspace" ? "#" + Geo.slotOf(row.modelData.workspace) : Theme.appGlyph(row.modelData.window ? row.modelData.window.appClass : "")
           color: row.selected ? rad.accent(1) : rad.fg(0.72)
           font.family: rad.font; font.pixelSize: rad.fontPx(14)
         }
@@ -135,8 +135,8 @@ Item {
           elide: Text.ElideRight
           textFormat: Text.PlainText
           text: row.modelData.kind === "app" ? rad.tn("search.appContext", row.modelData.count).arg(row.modelData.count)
-            : row.modelData.kind === "window" ? rad.t("search.windowContext").arg(row.modelData.app).arg(row.modelData.window.workspace)
-            : rad.t("search.workspaceContext")
+            : row.modelData.kind === "window" ? rad.t("search.windowContext").arg(row.modelData.app).arg(Geo.slotOf(row.modelData.window.workspace))
+            : rad.t("search.workspaceContext") + (row.modelData.monitor ? " · " + row.modelData.monitor : "")
           color: rad.fg(row.selected ? 0.58 : 0.42)
           font.family: rad.font; font.pixelSize: rad.fontPx(11)
         }

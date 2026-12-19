@@ -542,9 +542,7 @@ Item {
         width: parent.width - 8
         elide: Text.ElideRight
         textFormat: Text.PlainText
-        // Its slot in this monitor's ten, as on the bar; a visitor keeps its number.
-        readonly property int shown: Geo.blockOf(group.modelData.ws) === fr.block ? Geo.slotOf(group.modelData.ws) : group.modelData.ws
-        text: (shown < 10 ? "0" : "") + shown
+        text: Geo.workspaceLabel(group.modelData.ws, fr.block, fr.ids)
         color: group.current || group.owns ? rad.accentLit(1) : rad.fg(0.82)
         font.family: rad.font
         font.pixelSize: rad.fontPx(13)

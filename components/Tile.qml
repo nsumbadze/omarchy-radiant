@@ -137,9 +137,7 @@ Item {
     width: tile.width - x - 10
     elide: Text.ElideRight
     textFormat: Text.PlainText
-    // Its slot in this monitor's ten, as on the bar; a visitor keeps its number.
-    readonly property int shown: Geo.blockOf(tile.ws) === tile.frame.block ? Geo.slotOf(tile.ws) : tile.ws
-    text: tile.isCreate ? "+" : (shown < 10 ? "0" : "") + shown
+    text: tile.isCreate ? "+" : Geo.workspaceLabel(tile.ws, tile.frame.block, tile.frame.ids)
     color: tile.focused || tile.owns ? rad.accentLit(1) : rad.fg(1)
     opacity: tile.detail * (tile.focused ? 1 : tile.owns ? 0.96 : 0.82)
     font.family: rad.font
