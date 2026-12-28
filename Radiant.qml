@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "components"
+import "lib/Corners.js" as Corners
 import "lib/Expose.js" as Expose
 import "lib/Geometry.js" as Geo
 import "lib/Theme.js" as Theme
@@ -274,11 +275,11 @@ Item {
   }
 
   // All three reads are in.
-  function loaded(clientsJson, workspacesJson, monitorsJson) {
+  function loaded(clients, workspaces, monitors) {
     var first = !root.settledData
-    root.monitors = Expose.parseMonitors(monitorsJson)
-    root.workspaces = Expose.parseWorkspaces(workspacesJson)
-    root.windows = Expose.parseClients(clientsJson)
+    root.monitors = Expose.parseMonitors(monitors)
+    root.workspaces = Expose.parseWorkspaces(workspaces)
+    root.windows = Expose.parseClients(clients)
     root.settledData = true
     if (first) { root.begin(); root.shown = true }
     else root.keepSelection()
@@ -912,13 +913,13 @@ Item {
       onStreamFinished: {
         if (!root.opened) return
         if (reader.pending) { Qt.callLater(reader.start); return }
-        var parts = text.split(/\]\s*\n\s*\[/)
+        var parts = Corners.splitJson(text)
         if (parts.length !== 3) {
           console.warn("radiant: unexpected hyprctl output")
           if (!root.settledData) root.closeNow()
           return
         }
-        root.loaded(parts[0] + "]", "[" + parts[1] + "]", "[" + parts[2])
+        root.loaded(parts[0], parts[1], parts[2])
       }
     }
   }
@@ -1004,8 +1005,11 @@ Item {
 
   // Only the changed key is rewritten; other lines and comments, and keys
   // the compositor plugin knows and this one doesn't, stay as they are. The
-  // folder is made on the first write, not on open.
+  // folder is made on the first write, not on open. Then the file is read
+  // again, so an edit made elsewhere since the last read is kept. Changes
+  // that could not be saved wait for the next write.
   property var prefsChanges: ({})
+  property bool prefsMerging: false
   function writePrefs(key, value) {
     var c = {}
     for (var k in root.prefsChanges) c[k] = root.prefsChanges[k]
@@ -1017,11 +1021,24 @@ Item {
     id: mkdir
     command: ["mkdir", "-p", root.configDir]
     onExited: function(code) {
-      if (code !== 0) return
-      var changes = root.prefsChanges
-      root.prefsChanges = ({})
-      prefsFile.setText(Prefs.mergePrefs(prefsFile.text(), changes))
+      if (code !== 0) {
+        console.warn("radiant: preferences not saved, cannot create", root.configDir)
+        return
+      }
+      root.prefsMerging = true
+      // A reload during a save never reports back.
+      prefsFile.waitForJob()
+      prefsFile.reload()
     }
+  }
+  function prefsRead(text) {
+    var merged = Prefs.mergePrefs(text, root.prefsChanges)
+    root.prefs = Prefs.parsePrefs(merged)
+    if (!root.prefsMerging) return
+    root.prefsMerging = false
+    root.prefsChanges = ({})
+    // Not from inside the read's own signal: FileView is still finishing it.
+    Qt.callLater(function() { prefsFile.setText(merged) })
   }
 
   FileView {
@@ -1030,7 +1047,15 @@ Item {
     atomicWrites: true
     watchChanges: true
     printErrors: false
-    onLoaded: root.prefs = Prefs.parsePrefs(text())
+    onLoaded: root.prefsRead(text())
+    onLoadFailed: function(error) {
+      if (!root.prefsMerging) return
+      if (error === FileViewError.FileNotFound) { root.prefsRead(""); return }
+      // Unreadable is not empty: writing now would drop what is in it.
+      root.prefsMerging = false
+      console.warn("radiant: preferences not saved, cannot read", path + ":", FileViewError.toString(error))
+    }
+    onSaveFailed: function(error) { console.warn("radiant: preferences not saved:", FileViewError.toString(error)) }
     onFileChanged: reload()
   }
 

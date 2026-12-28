@@ -10,9 +10,11 @@ import "../lib/Expose.js" as Expose
 // goes away at once, so a click there reaches what is underneath, and one
 // look at the pointer 150 ms later decides: still in the corner, and no
 // fullscreen window has focus, opens Radiant. The windows come back once the
-// pointer has left the corner, checked every 250 ms until it has, and not
-// while Radiant is open. With the setting off there are no windows, timers
-// or processes.
+// pointer has left the corner, and not while Radiant is open. With no window
+// there is no hover to report the exit, so the pointer is looked at again
+// after 250 ms, then less and less often, down to once a second while it
+// stays parked. With the setting off there are no windows, timers or
+// processes.
 Item {
   id: hc
 
@@ -35,6 +37,7 @@ Item {
   function entered() {
     if (!armed) return
     waiting = true
+    rearm.interval = 250
     dwell.restart()
   }
 
@@ -54,7 +57,15 @@ Item {
   }
 
   Timer { id: dwell; interval: 150; onTriggered: hc.look("dwell") }
-  Timer { id: rearm; interval: 250; onTriggered: if (!hc.blocked) hc.look("rearm") }
+  Timer {
+    id: rearm
+    interval: 250
+    onTriggered: {
+      if (hc.blocked) return
+      interval = Math.min(1000, interval * 2)
+      hc.look("rearm")
+    }
+  }
 
   Process {
     id: probe
