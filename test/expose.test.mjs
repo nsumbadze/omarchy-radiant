@@ -17,7 +17,9 @@ test("clients are parsed and bounded, special workspaces and bad addresses dropp
   const c = E.parseClients(json)
   assert.equal(c.length, 1)
   assert.deepEqual([c[0].x, c[0].y, c[0].w, c[0].h, c[0].workspace, c[0].title], [10, 20, 300, 200, 2, "<b>x</b>"])
+  assert.deepEqual(E.parseClients(JSON.parse(json)), c)
   assert.deepEqual(E.parseClients("nope"), [])
+  assert.deepEqual(E.parseClients(null), [])
 })
 
 test("dispatch lua refuses anything but a hex address and a plain workspace", () => {
@@ -29,8 +31,11 @@ test("dispatch lua refuses anything but a hex address and a plain workspace", ()
 })
 
 test("workspaces are parsed, special ones dropped", () => {
-  const ws = E.parseWorkspaces(JSON.stringify([{ id: 1, name: "1", monitor: "DP-1" }, { id: -98, name: "special:x", monitor: "DP-1" }, { id: 4, name: "web", monitor: "HDMI-A-2" }]))
+  const list = [{ id: 1, name: "1", monitor: "DP-1" }, { id: -98, name: "special:x", monitor: "DP-1" }, { id: 4, name: "web", monitor: "HDMI-A-2" }]
+  const ws = E.parseWorkspaces(JSON.stringify(list))
   assert.deepEqual(ws, [{ id: 1, name: "1", monitor: "DP-1" }, { id: 4, name: "web", monitor: "HDMI-A-2" }])
+  assert.deepEqual(E.parseWorkspaces(list), ws)
+  assert.deepEqual(E.parseWorkspaces(null), [])
 })
 
 test("suggestions list apps, then windows, then workspaces", () => {
