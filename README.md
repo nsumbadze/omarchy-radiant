@@ -1,6 +1,6 @@
 # Radiant
 
-![Radiant](preview.png)
+![Radiant demo showing Quick Look, workspace switching and layout changes](docs/overview.gif)
 
 [hypr-radiant](https://github.com/nsumbadze/hypr-radiant), the Hyprland
 overview plugin, as an Omarchy shell plugin. Same layouts, same keys, same look,
@@ -23,6 +23,8 @@ build, and Hyprland updates don't break it.
 - **Preferences** (Ctrl+,): layout, arrangement, windows shown, workspace bar, arrow keys,
   motion (Default, Snap, Glitch, Light, Silk, Reduced, Off), font size, appearance,
   live previews, hot corner and theme. Saved as you change them.
+
+![Radiant](preview.png)
 
 ## Layouts
 
